@@ -1,0 +1,110 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { LoggerService } from 'src/common/logger.service';
+import * as http from 'http';
+import { MarketCatalogue, MarketData } from './model/marketCatalogue';
+import { ConfigService } from '@nestjs/config';
+import axios, { AxiosInstance } from 'axios';
+import { MarketBook } from './model/marketBook';
+import { Bookmaker } from './model/bookmaker';
+import { delay } from 'rxjs';
+
+
+@Injectable()
+export class BetfairMarketService {
+
+    private bf_rest_url = "BF_REST_SERVER_URL";
+    private axiosInstance: AxiosInstance;
+    constructor(
+        private logger: LoggerService,
+        private configService: ConfigService
+    ) {
+        this.axiosInstance = axios.create({
+            httpAgent: new http.Agent({
+                keepAlive: true,
+                maxSockets: 100,
+                maxFreeSockets: 50,
+                timeout: 5000,
+            }),
+        });
+
+    }
+    private marketEventMap = new Map<string, string>();
+
+    private addMarketData(data: MarketData) {
+        this.marketEventMap.set(data.marketId, data.event.id);
+    }
+
+    getMarketEvent(marketId: string): string | undefined {
+        return this.marketEventMap.get(marketId);
+    }
+
+
+    async getEventMarkets(eventTypeId) {
+        try {
+            const params = { maxResults: 50 };
+            const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
+            const response = await this.axiosInstance.get(url, { params });
+            if (!response.data?.data) return []
+            let markets = response.data?.data as MarketCatalogue[];
+            return markets.map(market => {
+                const marketData = MarketData.mapToMarketData(market)
+                this.addMarketData(marketData)
+                return marketData
+            })
+        }
+        catch (error) {
+            this.logger.error(`get  betfair's events market: ${error}`, BetfairMarketService.name);
+        }
+    }
+
+
+    async getMarketBookmaker(markets: { marketId: string }[]) {
+        if (!markets?.length) return;
+        const marketIdChunks = [];
+        for (let i = 0; i < markets.length; i += 10) {
+            marketIdChunks.push(markets.slice(i, i + 10).map(m => m.marketId));
+        }
+        const bookmakers = [] as Bookmaker[];
+        let requestsInCurrentSecond = 0;
+
+        for (let i = 0; i < marketIdChunks.length; i++) {
+            if (requestsInCurrentSecond >= 3) {
+                await delay(1000); // Wait 1 second before continuing
+                requestsInCurrentSecond = 0; // Reset counter after delay
+            }
+            const marketIds = marketIdChunks[i];
+            const marketsBooks = await this.getListOfMarketBook(marketIds.join(','));
+            const bookMakers = marketsBooks
+                ?.map(marketsBook => {
+                    const marketData = markets?.find(md => md.marketId === marketsBook.marketId);
+                    if (!marketData) return null;
+                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook);
+                })
+                .filter(Boolean);
+
+            bookmakers.push(...bookMakers);
+
+            requestsInCurrentSecond++;
+        }
+
+        return bookmakers
+    }
+
+
+
+    private async getListOfMarketBook(marketIds) {
+
+        try {
+            const url = `${this.configService.get(this.bf_rest_url)}/bf/list-market-book`;
+            const params = { marketIds };
+            const response = await this.axiosInstance.get(url, { params });
+            return response.data?.data as MarketBook[];
+        } catch (error) {
+            this.logger.error(
+                `get list market book: ${error}`,
+                BetfairMarketService.name,
+            );
+            return []
+        }
+    }
+}
