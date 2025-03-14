@@ -1,4 +1,4 @@
-#  Manual Bookmaker Fancy
+#  Betfair Bookmaker 
 
 ## Prerequisites
 
