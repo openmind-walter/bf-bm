@@ -62,9 +62,9 @@ export class Bookmaker {
     competition?: Competition;
     descriptionPrefix: string;
     runners: BookmakerRunner[];
+    topic?: string
 
-
-    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook,serviceId) {
+    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook, serviceId) {
         let bookmaker = new Bookmaker();
         bookmaker.name = "Bookmaker"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
