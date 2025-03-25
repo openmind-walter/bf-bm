@@ -64,7 +64,7 @@ export class Bookmaker {
     runners: BookmakerRunner[];
 
 
-    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook) {
+    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook,serviceId) {
         let bookmaker = new Bookmaker();
         bookmaker.name = "Bookmaker"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
@@ -84,7 +84,7 @@ export class Bookmaker {
         bookmaker.offPlayMaxBet = 25000;
         bookmaker.isOtherRateActive = 0;
         bookmaker.providerId = "0"
-        bookmaker.serviceId = "BF001"
+        bookmaker.serviceId = serviceId;
         bookmaker.runners = marketBook.runners
             .map((marketbookRunner, i) => {
                 const marketRunner = marketCatalogue?.runners?.find(

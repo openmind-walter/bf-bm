@@ -1,6 +1,3 @@
-import { MarketCatalogue } from "./marketCatalogue";
-
-
 export class PriceSize {
     price: number;
     size: number;

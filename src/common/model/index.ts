@@ -19,5 +19,5 @@ export enum BettingType {
   FANCY = 'LINE',
 }
 
-export * from './Marketoutcome';
+
 export * from './bookmaker';

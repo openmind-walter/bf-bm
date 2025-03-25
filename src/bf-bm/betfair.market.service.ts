@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { LoggerService } from 'src/common/logger.service';
 import * as http from 'http';
 import { MarketCatalogue, MarketData } from './model/marketCatalogue';
@@ -66,7 +66,7 @@ export class BetfairMarketService {
         }
         const bookmakers = [] as Bookmaker[];
         let requestsInCurrentSecond = 0;
-
+        const serviceId = this.configService.get<string>('serviceId');
         for (let i = 0; i < marketIdChunks.length; i++) {
             if (requestsInCurrentSecond >= 3) {
                 await delay(1000); // Wait 1 second before continuing
@@ -78,7 +78,7 @@ export class BetfairMarketService {
                 ?.map(marketsBook => {
                     const marketData = markets?.find(md => md.marketId === marketsBook.marketId);
                     if (!marketData) return null;
-                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook);
+                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId);
                 })
                 .filter(Boolean);
 
@@ -92,7 +92,7 @@ export class BetfairMarketService {
 
 
 
-    private async getListOfMarketBook(marketIds) {
+    async getListOfMarketBook(marketIds: string) {
 
         try {
             const url = `${this.configService.get(this.bf_rest_url)}/bf/list-market-book`;
