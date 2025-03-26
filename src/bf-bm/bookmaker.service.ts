@@ -62,15 +62,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             await Promise.all(
                 wls.flatMap(wl =>
                     bookmakers.map(bookmaker => {
+                        const serviceId = `${wl}-${bookmaker.serviceId}`
                         const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl,
                             bookmaker.serviceId,
                             bookmaker.providerId);
                         const field = CachedKeys.getBookMakerHashField(
                             bookmaker.eventId,
-                            `${wl}-${bookmaker.serviceId}`,
+                            serviceId,
                             bookmaker.providerId
                         );
-                        return this.cacheService.hset(client, hashKey, field, JSON.stringify({ ...bookmaker, topic }));
+                        return this.cacheService.hset(client, hashKey, field, JSON.stringify({ ...bookmaker, serviceId, topic }));
                     })
                 )
             );
@@ -91,64 +92,63 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
 
-   
-private subscribeToFeedMarketUpdate() {
-    this.feedService.getMarketUpdate()
-        .pipe(
-            filter(marketUpdate => !!marketUpdate?.r?.length),
-            distinctUntilChanged(),
-            takeUntil(this.destroy$)
-        )
-        .subscribe({
-            next: async (marketUpdate: MarketUpdate) => {
-                try {
-                    const wls = [1]
-                    // this.whiteLabelService.getActiveWhiteLabelsId();
-                    const client = this.configService.get('dragonflyClient'); // Redis client for hset
-                    const hashKey = this.configService.get('sbHashKey');
-                    const redisPubClientFE = this.configService.get('redisPubClientFE'); // Separate client for publish
-                    const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
 
-                    const pipeline = this.cacheService.pipeline(client); // Redis pipeline for hset
-                    const publishPromises: Promise<void>[] = []; // Collect publish promises
+    private subscribeToFeedMarketUpdate() {
+        this.feedService.getMarketUpdate()
+            .pipe(
+                filter(marketUpdate => !!marketUpdate?.r?.length),
+                distinctUntilChanged(),
+                takeUntil(this.destroy$)
+            )
+            .subscribe({
+                next: async (marketUpdate: MarketUpdate) => {
+                    try {
+                        const wls = this.whiteLabelService.getActiveWhiteLabelsId();
+                        const client = this.configService.get('dragonflyClient'); // Redis client for hset
+                        const hashKey = this.configService.get('sbHashKey');
+                        const redisPubClientFE = this.configService.get('redisPubClientFE'); // Separate client for publish
+                        const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
 
-                    for (const wl of wls) {
-                        const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-BF001`, "0");
+                        const pipeline = this.cacheService.pipeline(client); // Redis pipeline for hset
+                        const publishPromises: Promise<void>[] = []; // Collect publish promises
 
-                        const bookmakerData = await this.cacheService.hGet(client, hashKey, field);
-                        if (!bookmakerData) continue; // Skip if no data
+                        for (const wl of wls) {
+                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-BF001`, "0");
 
-                        let bookmaker: Bookmaker = JSON.parse(bookmakerData) as Bookmaker;
-                        bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
+                            const bookmakerData = await this.cacheService.hGet(client, hashKey, field);
+                            if (!bookmakerData) continue; // Skip if no data
 
-                        bookmaker.runners.forEach(runner => {
-                            const marketUpdateRunner = marketUpdate.r.find(r => r.id === runner.selectionId);
-                            if (!marketUpdateRunner?.ex) return;
+                            let bookmaker: Bookmaker = JSON.parse(bookmakerData) as Bookmaker;
+                            bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
 
-                            runner.status = marketUpdateRunner?.st ? getMarketRunnerUpdateStatus(marketUpdateRunner.st) : runner.status;
-                            runner.backPrice = marketUpdateRunner.ex.abp?.[0] ?? runner.backPrice;
-                            runner.backVolume = marketUpdateRunner.ex.abs?.[0] ?? runner.backVolume;
-                            runner.layPrice = marketUpdateRunner.ex.alp?.[0] ?? runner.layPrice;
-                            runner.layVolume = marketUpdateRunner.ex.als?.[0] ?? runner.layVolume;
-                        });
-                        const bookmakerUpdate = JSON.stringify(bookmaker);
-                        const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
-                        // Queue Redis hset command in the pipeline
-                        pipeline.hset(hashKey, field, bookmakerUpdate);
-                        // Push publish promise separately
-                        publishPromises.push(this.cacheService.publish(redisPubClientFE, marketPubKey, bookmakerUpdate));
+                            bookmaker.runners.forEach(runner => {
+                                const marketUpdateRunner = marketUpdate.r.find(r => r.id === runner.selectionId);
+                                if (!marketUpdateRunner?.ex) return;
+
+                                runner.status = marketUpdateRunner?.st ? getMarketRunnerUpdateStatus(marketUpdateRunner.st) : runner.status;
+                                runner.backPrice = marketUpdateRunner.ex.abp?.[0] ?? runner.backPrice;
+                                runner.backVolume = marketUpdateRunner.ex.abs?.[0] ?? runner.backVolume;
+                                runner.layPrice = marketUpdateRunner.ex.alp?.[0] ?? runner.layPrice;
+                                runner.layVolume = marketUpdateRunner.ex.als?.[0] ?? runner.layVolume;
+                            });
+                            const bookmakerUpdate = JSON.stringify(bookmaker);
+                            const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
+                            // Queue Redis hset command in the pipeline
+                            pipeline.hset(hashKey, field, bookmakerUpdate);
+                            // Push publish promise separately
+                            publishPromises.push(this.cacheService.publish(redisPubClientFE, marketPubKey, bookmakerUpdate));
+                        }
+
+
+                        await this.cacheService.executePipeline(pipeline);
+                        await Promise.all(publishPromises);
+                    } catch (err) {
+                        console.error(" Error receiving market updates:", err);
                     }
-
-                
-                    await this.cacheService.executePipeline(pipeline);
-                    await Promise.all(publishPromises);
-                } catch (err) {
-                    console.error(" Error receiving market updates:", err);
-                }
-            },
-            error: (err) => console.error(" Error receiving market updates:", err),
-        });
-}
+                },
+                error: (err) => console.error(" Error receiving market updates:", err),
+            });
+    }
 
 
     private subscribeNewWhiteLabelUpdate() {
