@@ -11,7 +11,7 @@ import { FeedService } from 'src/feed/feed.service';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
 import { WhiteLabelService } from './white.label.service';
 import { Subject } from 'rxjs';
-import { takeUntil, filter, distinctUntilChanged, debounceTime, switchMap } from 'rxjs/operators';
+import { takeUntil, filter, switchMap } from 'rxjs/operators';
 
 @Injectable()
 export class BookmakerService implements OnModuleInit, OnModuleDestroy {

@@ -47,7 +47,7 @@ export class SettlementService implements OnModuleInit {
 
         const updatedMarketBooks = closedMarketBooks.map(mb => ({
             ...mb,
-            marketId: mb.marketId.replace('1', '2'),
+            marketId: mb.marketId.replace('1.', '2.'),
         }));
 
         for (const marketBook of updatedMarketBooks) {
@@ -84,7 +84,7 @@ export class SettlementService implements OnModuleInit {
             action = "voided";
         }
         this.logger.info(
-            `Bet ${action}: ID=${ID}, Side=${SIDE}, Market ID=${MARKET_ID}, Event=${EVENT_ID}, Selection=${SELECTION_ID}${result ? `, Result=${result}` : ''}`,
+            `Bet ${action}: ID=${ID}, Side=${bet.SIDE}, Market ID=${MARKET_ID}, Event=${EVENT_ID}, Selection=${SELECTION_ID}${result ? `, Result=${result}` : ''}`,
             SettlementService.name
         );
     }
@@ -93,14 +93,14 @@ export class SettlementService implements OnModuleInit {
     private async getPendingBets() {
         try {
             const serviceId = this.configService.get<string>('serviceId');
-            const URL=`${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`
+            const URL = `${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`
             const response = (await axios.get(URL))?.data;
-            if ( response?.status == "error") {
-                console.log(response,URL)
+            if (response?.status == "error") {
+                console.log(response, URL)
                 this.logger.error(`Error fetching SB pending bets: ${response?.status}`, SettlementService.name);
                 return [];
             }
-    
+
             return (response?.result || []) as PendingBet[];
         } catch (error) {
             this.logger.error(`Error get pending Bets from api service ${error.message}`, SettlementService.name);
