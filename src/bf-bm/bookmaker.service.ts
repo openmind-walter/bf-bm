@@ -37,15 +37,17 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     async updateBFBookmakers(newWhiteLabels?: number[]) {
         try {
             const eventTypeIds = this.configService.get<string[]>("eventTypeId");
+            const bookmakerList = []
             for (let eventTypeId of eventTypeIds) {
                 const markets = await this.betfairMarketService.getEventMarkets(eventTypeId) as MarketData[];
                 if (markets?.length > 0) {
                     const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
-                    await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels)
-                    this.applyToMarketUpdate(bookmakers);
+                    await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
+                    bookmakerList.push(...bookmakers)
+
                 }
             }
-
+            this.applyToMarketUpdate(bookmakerList);
         } catch (error) {
             this.logger.error(`update BF Bookmakers: ${error.message}`, BookmakerService.name);
         }
@@ -95,8 +97,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             .subscribe({
                 next: async (marketUpdate: MarketUpdate) => {
 
-                    const wls = [1]; // TODO: Replace with dynamic white-label fetching
-                    // this.whiteLabelService.getActiveWhiteLabelsId();
+                    const wls = this.whiteLabelService.getActiveWhiteLabelsId();
                     const client = this.configService.get('dragonflyClient');
                     const hashKey = this.configService.get('sbHashKey');
                     const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);

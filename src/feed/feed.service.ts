@@ -54,7 +54,6 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
             openObserver: {
                 next: () => {
                     this.logger.info("🟢 WebSocket connection established", FeedService.name);
-                    this.subscribeToFeed(["bf_1.240655322", "bf_1.240655320", "bf_1.240655318", "bf_1.240727618"]);
                     this.reconnectAttempts = 0;
                     this.isReconnecting = false;
                 },
@@ -133,6 +132,7 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     }
 
     subscribeToFeed(topics: string[]) {
+        console.log("subscribed to feed",topics)
         if (this.webSocket$) {
             this.webSocket$.next({ topics });
         } else {
