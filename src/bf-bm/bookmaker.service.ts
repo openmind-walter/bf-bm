@@ -97,7 +97,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.feedService.getMarketUpdate()
             .pipe(
                 filter(marketUpdate => !!marketUpdate?.r?.length),
-                distinctUntilChanged(),
                 takeUntil(this.destroy$)
             )
             .subscribe({
