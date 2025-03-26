@@ -48,7 +48,7 @@ export class AuthService {
     }
 
     private async getFeedUrl() {
-        const URL = `${this.configService.get('FEED_URL')}/register`;
+        const URL = `${this.configService.get('FEED_SERVER_URL')}/register`;
         try {
             const registerData = (await axios.post(
                 URL,
