@@ -11,8 +11,8 @@ export class CacheService implements OnModuleDestroy {
       this.configService.get<string>('DRAGONFLY_URL'),
     );
     this.initializeClient(
-      this.configService.get<string>('dragonflyPubClient'),
-      this.configService.get<string>('DRAGONFLY_URL'),
+      this.configService.get<string>('redisPubClientFE'),
+      this.configService.get<string>('REDIS_FE_URL'),
     );
   }
 
