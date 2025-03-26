@@ -103,54 +103,59 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             .subscribe({
                 next: async (marketUpdate: MarketUpdate) => {
                     try {
-                        const wls = [1];
-                        // this.whiteLabelService.getActiveWhiteLabelsId();
-                        const client = this.configService.get('dragonflyClient'); // Redis client for hset
+                        const wls = this.whiteLabelService.getActiveWhiteLabelsId();
+                        const client = this.configService.get('dragonflyClient'); 
                         const hashKey = this.configService.get('sbHashKey');
                         const redisPubClientFE = this.configService.get('redisPubClientFE');
                         const serviceId = this.configService.get<string>('serviceId');
                         const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
-
-                        const pipeline = this.cacheService.pipeline(client); // Redis pipeline for hset
-                        const publishPromises: Promise<void>[] = []; // Collect publish promises
-
-                        for (const wl of wls) {
-                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
-
-                            const bookmakerData = await this.cacheService.hGet(client, hashKey, field);
-                            if (!bookmakerData) continue; // Skip if no data
-
-                            let bookmaker: Bookmaker = JSON.parse(bookmakerData) as Bookmaker;
+    
+                        const pipeline = this.cacheService.pipeline(client);
+                        const publishPromises: Promise<void>[] = []; 
+    
+                
+                        const bookmakerDataList = await Promise.all(
+                            wls.map(wl => {
+                                const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
+                                return this.cacheService.hGet(client, hashKey, field).then(data => ({ wl, field, data }));
+                            })
+                        );
+    
+                        bookmakerDataList.forEach(({ wl, field, data }) => {
+                            if (!data) return; // Skip if no data
+    
+                            let bookmaker: Bookmaker = JSON.parse(data) as Bookmaker;
                             bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
-
+    
                             bookmaker.runners.forEach(runner => {
                                 const marketUpdateRunner = marketUpdate.r.find(r => r.id === runner.selectionId);
                                 if (!marketUpdateRunner?.ex) return;
-
+    
                                 runner.status = marketUpdateRunner?.st ? getMarketRunnerUpdateStatus(marketUpdateRunner.st) : runner.status;
                                 runner.backPrice = marketUpdateRunner.ex.abp?.[0] ?? runner.backPrice;
                                 runner.backVolume = marketUpdateRunner.ex.abs?.[0] ?? runner.backVolume;
                                 runner.layPrice = marketUpdateRunner.ex.alp?.[0] ?? runner.layPrice;
                                 runner.layVolume = marketUpdateRunner.ex.als?.[0] ?? runner.layVolume;
                             });
+    
                             const bookmakerUpdate = JSON.stringify(bookmaker);
                             const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
-                            // Queue Redis hset command in the pipeline
+    
+                            
                             pipeline.hset(hashKey, field, bookmakerUpdate);
-                            // Push publish promise separately
                             publishPromises.push(this.cacheService.publish(redisPubClientFE, marketPubKey, bookmakerUpdate));
-                        }
-
-
+                        });
+    
                         await this.cacheService.executePipeline(pipeline);
                         await Promise.all(publishPromises);
                     } catch (err) {
-                        console.error(" Error receiving market updates:", err);
+                        console.error("Error receiving market updates:", err);
                     }
                 },
-                error: (err) => console.error(" Error receiving market updates:", err),
+                error: (err) => console.error("Error receiving market updates:", err),
             });
     }
+    
 
 
     private subscribeNewWhiteLabelUpdate() {
