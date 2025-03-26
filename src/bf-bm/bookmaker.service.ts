@@ -103,17 +103,19 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             .subscribe({
                 next: async (marketUpdate: MarketUpdate) => {
                     try {
-                        const wls = this.whiteLabelService.getActiveWhiteLabelsId();
+                        const wls = [1];
+                        // this.whiteLabelService.getActiveWhiteLabelsId();
                         const client = this.configService.get('dragonflyClient'); // Redis client for hset
                         const hashKey = this.configService.get('sbHashKey');
-                        const redisPubClientFE = this.configService.get('redisPubClientFE'); // Separate client for publish
+                        const redisPubClientFE = this.configService.get('redisPubClientFE');
+                        const serviceId = this.configService.get<string>('serviceId');
                         const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
 
                         const pipeline = this.cacheService.pipeline(client); // Redis pipeline for hset
                         const publishPromises: Promise<void>[] = []; // Collect publish promises
 
                         for (const wl of wls) {
-                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-BF001`, "0");
+                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
 
                             const bookmakerData = await this.cacheService.hGet(client, hashKey, field);
                             if (!bookmakerData) continue; // Skip if no data
