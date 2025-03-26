@@ -132,7 +132,6 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     }
 
     subscribeToFeed(topics: string[]) {
-        console.log("subscribed to feed",topics)
         if (this.webSocket$) {
             this.webSocket$.next({ topics });
         } else {
