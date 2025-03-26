@@ -93,13 +93,14 @@ export class SettlementService implements OnModuleInit {
     private async getPendingBets() {
         try {
             const serviceId = this.configService.get<string>('serviceId');
-            const response = (await axios.get(`${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`))?.data;
-
-            if (!response?.result || response?.status == "error") {
+            const URL=`${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`
+            const response = (await axios.get(URL))?.data;
+            if ( response?.status == "error") {
+                console.log(response,URL)
                 this.logger.error(`Error fetching SB pending bets: ${response?.status}`, SettlementService.name);
                 return [];
             }
-
+    
             return (response?.result || []) as PendingBet[];
         } catch (error) {
             this.logger.error(`Error get pending Bets from api service ${error.message}`, SettlementService.name);
