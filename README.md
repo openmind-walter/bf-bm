@@ -28,7 +28,7 @@ $ pnpm install
 ## Running the app
 
 ```bash
-# development
+# development 
 $ pnpm run start
 
 # watch mode
