@@ -96,7 +96,6 @@ private subscribeToFeedMarketUpdate() {
     this.feedService.getMarketUpdate()
         .pipe(
             filter(marketUpdate => !!marketUpdate?.r?.length),
-            debounceTime(50),
             distinctUntilChanged(),
             takeUntil(this.destroy$)
         )
