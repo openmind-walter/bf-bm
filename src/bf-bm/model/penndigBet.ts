@@ -1,6 +1,6 @@
 
 export class PendingBet {
-    ID: string;
+    ID: number;
     EVENT_ID: string;
     MARKET_ID: string;
     SIZE: number;

@@ -36,12 +36,12 @@ export class SettlementService implements OnModuleInit {
 
     private async settlePendingBet(): Promise<void> {
         const pendingBets = await this.getPendingBets();
-        if (pendingBets.length === 0) return;
-
+        if (pendingBets?.length == 0) return;
+        console.log("pendingBets", pendingBets?.map(bet => bet.ID));
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
 
         const marketBooks = await this.betfairMarketService.getListOfMarketBook(uniqueMarketIds.join(','));
-        const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status === MarketStatus.CLOSED);
+        const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
 
         if (closedMarketBooks.length == 0) return;
 
@@ -49,7 +49,7 @@ export class SettlementService implements OnModuleInit {
             ...mb,
             marketId: mb.marketId.replace('1.', '2.'),
         }));
-
+        console.log("closedMarketBooks ", updatedMarketBooks?.map(bet => bet.marketId));
         for (const marketBook of updatedMarketBooks) {
             marketBook.runners.forEach(async (runner) => {
                 const { selectionId, status } = runner;
