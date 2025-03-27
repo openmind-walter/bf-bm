@@ -1,4 +1,4 @@
-import { MarketBook, MarketboolRunner, RunnerStatus } from "./marketBook";
+import { MarketBook, MarketbookRunner, RunnerStatus } from "./marketBook";
 import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCatalogue";
 
 export class BookmakerRunner {
@@ -12,7 +12,7 @@ export class BookmakerRunner {
     sort: number;
     status: BookmakerRunnerStaus;
 
-    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, marketbookRunner: MarketboolRunner) {
+    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, marketbookRunner: MarketbookRunner) {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;

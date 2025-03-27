@@ -23,7 +23,7 @@ export enum RunnerStatus {
 
 
 
-export class MarketboolRunner {
+export class MarketbookRunner {
     selectionId: number;
     handicap: number;
     status: RunnerStatus;
@@ -51,7 +51,7 @@ export class MarketBook {
     crossMatching: boolean;
     runnersVoidable: boolean;
     version: number;
-    runners: MarketboolRunner[];
+    runners: MarketbookRunner[];
 
 }
 

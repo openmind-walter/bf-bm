@@ -5,7 +5,8 @@ import { PendingBet } from './model/penndigBet';
 import axios from 'axios';
 import { BettingType, SIDE } from 'src/common/model';
 import { BetfairMarketService } from './betfair.market.service';
-import { MarketStatus, RunnerStatus } from './model/marketBook';
+import { MarketBook, MarketStatus, RunnerStatus } from './model/marketBook';
+import { chunkArray } from 'src/common/utlities';
 
 enum SettlementResult {
     'WON' = "WON",
@@ -36,21 +37,33 @@ export class SettlementService implements OnModuleInit {
 
     private async settlePendingBet(): Promise<void> {
         const pendingBets = await this.getPendingBets();
-        if (pendingBets?.length == 0) return;
-        console.log("pendingBets", pendingBets?.map(bet => bet.ID));
-        const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
-        console.log("uniqueMarketIds ",uniqueMarketIds.join(','));
-        const marketBooks = await this.betfairMarketService.getListOfMarketBook(uniqueMarketIds.join(','));
-        console.log("marketBooks ", marketBooks?.length);
-        const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
+        if (!pendingBets?.length) return;
 
+        console.log("pendingBets", pendingBets.map(bet => bet.ID));
+
+        const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
+        console.log("uniqueMarketIds", uniqueMarketIds.join(','));
+
+        // Split into chunks of 5
+        const marketIdChunks = chunkArray(uniqueMarketIds, 5);
+        let marketBooks: MarketBook[] = [];
+
+        for (const chunk of marketIdChunks) {
+            const books = await this.betfairMarketService.getListOfMarketBook(chunk.join(','));
+            marketBooks = marketBooks.concat(books);
+        }
+
+        console.log("marketBooks", marketBooks?.length);
+        const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
 
         const updatedMarketBooks = closedMarketBooks.map(mb => ({
             ...mb,
             marketId: mb.marketId.replace('1.', '2.'),
         }));
-        console.log("closedMarketBooks ", updatedMarketBooks?.map(bet => bet.marketId));
+
+        console.log("closedMarketBooks", updatedMarketBooks?.map(bet => bet.marketId));
+
         for (const marketBook of updatedMarketBooks) {
             marketBook.runners.forEach(async (runner) => {
                 const { selectionId, status } = runner;
@@ -67,7 +80,6 @@ export class SettlementService implements OnModuleInit {
             });
         }
     }
-
 
 
     private async settleBetBasedOnRunnerStatus(bet: PendingBet, status: RunnerStatus): Promise<void> {
