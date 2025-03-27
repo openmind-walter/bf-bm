@@ -41,7 +41,7 @@ export class BetfairMarketService {
 
     async getMatchOddsMarkets(eventTypeId) {
         try {
-            const params = { maxResults: 50 };
+            const params = { maxResults: 99};
             const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
             const response = await this.axiosInstance.get(url, { params });
             if (!response.data?.data) return []
@@ -110,7 +110,7 @@ export class BetfairMarketService {
 
     async getWinMarkets(sportsId) {
         try {
-            const params = { sportsId, maxResults: 50 };
+            const params = { sportsId, maxResults: 100 };
             const url = `${this.configService.get(this.bf_rest_url)}/bf/sportsMatchOddsAndWinHighlights`
             const response = await this.axiosInstance.get(url, { params });
             if (!response.data?.data?.result) return []

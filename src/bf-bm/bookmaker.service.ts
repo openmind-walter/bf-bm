@@ -60,7 +60,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 const markets = marketResults[i];
 
                 if (markets && markets.length > 0) {
-                    console.log(`Markets found: ${markets.length} for eventTypeId: ${eventTypeId}`);
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
