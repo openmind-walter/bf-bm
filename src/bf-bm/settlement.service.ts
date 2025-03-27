@@ -39,8 +39,9 @@ export class SettlementService implements OnModuleInit {
         if (pendingBets?.length == 0) return;
         console.log("pendingBets", pendingBets?.map(bet => bet.ID));
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
-
+        console.log("uniqueMarketIds ",uniqueMarketIds.join(','));
         const marketBooks = await this.betfairMarketService.getListOfMarketBook(uniqueMarketIds.join(','));
+        console.log("marketBooks ", marketBooks?.length);
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
 
         if (closedMarketBooks.length == 0) return;
