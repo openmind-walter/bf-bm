@@ -3,7 +3,7 @@ export default () => ({
   bookMakerKey: 'sb_bookmaker',
   dragonflyClient: 'DRAGONFLY',
   sbHashKey: 'sb_hash_set',
-  eventTypeId: ["1", "2", "4"],
+  eventTypeIds: ["1", "2", "4","7","4339"],
   accountUsername: 'demo',
   accountPassword: 'demo',
   redisPubClientFE: 'redisFEclientPub',

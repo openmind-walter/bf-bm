@@ -39,7 +39,7 @@ export class BetfairMarketService {
     }
 
 
-    async getEventMarkets(eventTypeId) {
+    async getMatchOddsMarkets(eventTypeId) {
         try {
             const params = { maxResults: 50 };
             const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
@@ -53,7 +53,7 @@ export class BetfairMarketService {
             })
         }
         catch (error) {
-            this.logger.error(`get  betfair's events market: ${error}`, BetfairMarketService.name);
+            this.logger.error(`get  betfair's match odds market: ${error}`, BetfairMarketService.name);
         }
     }
 
@@ -93,7 +93,6 @@ export class BetfairMarketService {
 
 
     async getListOfMarketBook(marketIds: string) {
-
         try {
             const url = `${this.configService.get(this.bf_rest_url)}/bf/list-market-book`;
             const params = { marketIds, bestPricesDepth: 1 };
@@ -107,4 +106,25 @@ export class BetfairMarketService {
             return []
         }
     }
+
+
+    async getWinMarkets(sportsId) {
+        try {
+            const params = { sportsId, maxResults: 50 };
+            const url = `${this.configService.get(this.bf_rest_url)}/bf/sportsMatchOddsAndWinHighlights`
+            const response = await this.axiosInstance.get(url, { params });
+            if (!response.data?.data?.result) return []
+            let markets = response.data?.data.result as MarketCatalogue[];
+            return markets.map(market => {
+                const marketData = MarketData.mapToMarketData(market)
+                this.addMarketData(marketData)
+                return marketData
+            })
+        }
+        catch (error) {
+            this.logger.error(`get  betfair's win market: ${error}`, BetfairMarketService.name);
+        }
+    }
+
+
 }

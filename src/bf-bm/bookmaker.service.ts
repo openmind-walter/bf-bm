@@ -36,20 +36,45 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     @Cron(`0 0 */${process.env.SB_EVENT_CORN_HOUR ?? 2} * * *`)
     async updateBFBookmakers(newWhiteLabels?: number[]) {
         try {
-            const eventTypeIds = this.configService.get<string[]>("eventTypeId");
-            const bookmakerList = []
-            for (let eventTypeId of eventTypeIds) {
-                const markets = await this.betfairMarketService.getEventMarkets(eventTypeId) as MarketData[];
-                if (markets?.length > 0) {
-                    const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
-                    await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
-                    bookmakerList.push(...bookmakers)
+            const eventTypeIds = this.configService.get<string[]>("eventTypeIds");
+            const bookmakerList: Bookmaker[] = [];
 
+            const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
+                try {
+                    if (["1", "2", "4"].includes(eventTypeId)) {
+                        return await this.betfairMarketService.getMatchOddsMarkets(eventTypeId) as MarketData[];
+                    } else if (["7", "4339"].includes(eventTypeId)) {
+                        return await this.betfairMarketService.getWinMarkets(eventTypeId) as MarketData[];
+                    }
+                    return null;
+                } catch (error) {
+                    this.logger.error(`Error fetching markets for eventTypeId ${eventTypeId}: ${error.message}`, BookmakerService.name);
+                    return null;
+                }
+            };
+
+            const marketResults = await Promise.all(eventTypeIds.map(fetchMarketData));
+
+            for (let i = 0; i < eventTypeIds.length; i++) {
+                const eventTypeId = eventTypeIds[i];
+                const markets = marketResults[i];
+
+                if (markets && markets.length > 0) {
+                    console.log(`Markets found: ${markets.length} for eventTypeId: ${eventTypeId}`);
+
+                    try {
+                        const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
+                        await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
+                        bookmakerList.push(...bookmakers);
+                    } catch (error) {
+                        this.logger.error(`Error processing bookmakers for eventTypeId ${eventTypeId}: ${error.message}`, BookmakerService.name);
+                    }
                 }
             }
+
             this.applyToMarketUpdate(bookmakerList);
         } catch (error) {
-            this.logger.error(`update BF Bookmakers: ${error.message}`, BookmakerService.name);
+            this.logger.error(`updateBFBookmakers failed: ${error.message}`, BookmakerService.name);
         }
     }
 
@@ -132,8 +157,10 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                                 runner.status = marketUpdateRunner?.st ? getMarketRunnerUpdateStatus(marketUpdateRunner.st) : runner.status;
                                 runner.backPrice = marketUpdateRunner.ex.abp?.[0] ?? runner.backPrice;
                                 runner.backVolume = marketUpdateRunner.ex.abs?.[0] ?? runner.backVolume;
-                                runner.layPrice = marketUpdateRunner.ex.alp?.[0] ?? runner.layPrice;
-                                runner.layVolume = marketUpdateRunner.ex.als?.[0] ?? runner.layVolume;
+                                if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
+                                    runner.layPrice = marketUpdateRunner.ex.alp?.[0] ?? runner.layPrice;
+                                    runner.layVolume = marketUpdateRunner.ex.als?.[0] ?? runner.layVolume;
+                                }
                             });
                             const bookmakerUpdate = JSON.stringify(bookmaker);
                             const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, serviceId, bookmaker.providerId);

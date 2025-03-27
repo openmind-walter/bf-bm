@@ -12,14 +12,16 @@ export class BookmakerRunner {
     sort: number;
     status: BookmakerRunnerStaus;
 
-    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, marketbookRunner: MarketbookRunner) {
+    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, marketbookRunner: MarketbookRunner, eventTypeId) {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;
         bookmakerRunner.backPrice = marketbookRunner?.ex?.availableToBack[0]?.price || 0;
         bookmakerRunner.backVolume = marketbookRunner?.ex?.availableToBack[0]?.size || 0;
-        bookmakerRunner.layPrice = marketbookRunner?.ex?.availableToLay[0]?.price || 0;
-        bookmakerRunner.layVolume = marketbookRunner?.ex?.availableToLay[0]?.size || 0;
+        if ((["1", "2", "4"].includes(eventTypeId)) ) {
+            bookmakerRunner.layPrice = marketbookRunner?.ex?.availableToLay[0]?.price || 0;
+            bookmakerRunner.layVolume = marketbookRunner?.ex?.availableToLay[0]?.size || 0;
+        }
         bookmakerRunner.handicap = 0;
         bookmakerRunner.sort = sort;
         bookmakerRunner.status = marketbookRunner.status != RunnerStatus.ACTIVE ? BookmakerRunnerStaus.CLOSED : BookmakerRunnerStaus.ACTIVE;
@@ -89,7 +91,7 @@ export class Bookmaker {
                     mr => mr.selectionId === marketbookRunner.selectionId
                 );
                 return marketRunner
-                    ? BookmakerRunner.mapFromMarketCatalogueRunner(i + 1, marketRunner, marketbookRunner)
+                    ? BookmakerRunner.mapFromMarketCatalogueRunner(i + 1, marketRunner, marketbookRunner, bookmaker.eventType.id)
                     : null;
             })
             .filter(Boolean);
