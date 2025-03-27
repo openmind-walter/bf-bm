@@ -76,7 +76,7 @@ export class BetfairMarketService {
             const marketsBooks = await this.getListOfMarketBook(marketIds.join(','));
             const bookMakers = marketsBooks
                 ?.map(marketsBook => {
-                    const marketData = markets?.find(md => md.marketId === marketsBook.marketId);
+                    const marketData = markets?.find(md => md.marketId == marketsBook.marketId);
                     if (!marketData) return null;
                     return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId);
                 })

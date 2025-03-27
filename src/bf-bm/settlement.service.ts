@@ -38,12 +38,7 @@ export class SettlementService implements OnModuleInit {
     private async settlePendingBet(): Promise<void> {
         const pendingBets = await this.getPendingBets();
         if (!pendingBets?.length) return;
-
-        console.log("pendingBets", pendingBets.map(bet => bet.ID));
-
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
-        console.log("uniqueMarketIds", uniqueMarketIds.join(','));
-
         const marketIdChunks = chunkArray(uniqueMarketIds, 5);
         let marketBooks: MarketBook[] = [];
         
@@ -52,7 +47,6 @@ export class SettlementService implements OnModuleInit {
             marketBooks = marketBooks.concat(books);
             await new Promise(resolve => setTimeout(resolve, 1000));
         }
-        console.log("marketBooks", marketBooks?.length);
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
 
@@ -60,9 +54,6 @@ export class SettlementService implements OnModuleInit {
             ...mb,
             marketId: mb.marketId.replace('1.', '2.'),
         }));
-
-        console.log("closedMarketBooks", updatedMarketBooks?.map(bet => bet.marketId));
-
         for (const marketBook of updatedMarketBooks) {
             marketBook.runners.forEach(async (runner) => {
                 const { selectionId, status } = runner;
@@ -108,7 +99,6 @@ export class SettlementService implements OnModuleInit {
             const URL = `${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`
             const response = (await axios.get(URL))?.data;
             if (response?.status == "error") {
-                console.log(response, URL)
                 this.logger.error(`Error fetching SB pending bets: ${response?.status}`, SettlementService.name);
                 return [];
             }
