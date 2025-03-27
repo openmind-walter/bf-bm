@@ -96,7 +96,7 @@ export class BetfairMarketService {
 
         try {
             const url = `${this.configService.get(this.bf_rest_url)}/bf/list-market-book`;
-            const params = { marketIds };
+            const params = { marketIds, bestPricesDepth: 1 };
             const response = await this.axiosInstance.get(url, { params });
             return response.data?.data as MarketBook[];
         } catch (error) {

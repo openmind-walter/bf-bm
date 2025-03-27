@@ -44,15 +44,14 @@ export class SettlementService implements OnModuleInit {
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
         console.log("uniqueMarketIds", uniqueMarketIds.join(','));
 
-        // Split into chunks of 5
         const marketIdChunks = chunkArray(uniqueMarketIds, 5);
         let marketBooks: MarketBook[] = [];
-
+        
         for (const chunk of marketIdChunks) {
             const books = await this.betfairMarketService.getListOfMarketBook(chunk.join(','));
             marketBooks = marketBooks.concat(books);
+            await new Promise(resolve => setTimeout(resolve, 1000));
         }
-
         console.log("marketBooks", marketBooks?.length);
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
