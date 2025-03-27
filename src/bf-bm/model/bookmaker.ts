@@ -71,8 +71,6 @@ export class Bookmaker {
             bookmaker.bettingType = BookmakerType.MATCH_ODDS;
         bookmaker.eventId = marketCatalogue?.event?.id;
         bookmaker.eventName = marketCatalogue?.event?.name;
-        bookmaker.minBet = process.env.SB_MIN_BET_SIZE ? Number(process.env.SB_MIN_BET_SIZE) : 100;
-        bookmaker.maxBet = process.env.SB_MAX_BET_SIZE ? Number(process.env.SB_MAX_BET_SIZE) : 2500;
         bookmaker.competition = marketCatalogue.competition;
         bookmaker.descriptionPrefix = "Bookmaker";
         bookmaker.betAllow = 1;
