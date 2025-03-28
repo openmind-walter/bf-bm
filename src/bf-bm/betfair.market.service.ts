@@ -112,8 +112,8 @@ export class BetfairMarketService {
         try {
             const url = `${this.configService.get(this.bf_rest_url)}/bf/win-markets/${sportsId}`
             const response = await this.axiosInstance.get(url,);
-            if (!response.data?.data?.result) return []
-            let markets = response.data?.data.result as MarketCatalogue[];
+            if (!response.data?.data) return [];
+            let markets = response.data?.data as MarketCatalogue[];
             return markets.map(market => {
                 const marketData = MarketData.mapToMarketData(market)
                 this.addMarketData(marketData)
