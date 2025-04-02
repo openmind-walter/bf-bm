@@ -94,7 +94,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     const field = CachedKeys.getBookMakerHashField(bookmaker.eventId, serviceId, bookmaker.providerId);
                     const bookmakerData = { ...bookmaker, serviceId, topic };
                     const bookmakerDataString = JSON.stringify(bookmakerData)
-                    pipeline.hset(hashKey, field, JSON.stringify(bookmakerDataString));
+                    pipeline.hset(hashKey, field, bookmakerDataString);
                     this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
                         this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
                     );
