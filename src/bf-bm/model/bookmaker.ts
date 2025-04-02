@@ -83,7 +83,7 @@ export class Bookmaker {
         bookmaker.bettingType = "ODDS";
         bookmaker.status = BookmakerStaus.OPEN;
         if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
-        if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.maxBet = bmConfig.minBetSize;
+        if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.minBet = bmConfig.minBetSize;
         bookmaker.offPlayMaxBet = 25000;
         bookmaker.isOtherRateActive = 0;
         bookmaker.providerId = "0"
