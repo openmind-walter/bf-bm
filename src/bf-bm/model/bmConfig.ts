@@ -7,7 +7,7 @@ export interface BookmakerFancyConfigUpdate {
     type?: ConfigType;
 }
 export enum ConfigType {
-    AUTO_BF = 'AUTO_BM',
+    AUTO_BM = 'AUTO_BM',
     SB = 'SB'
 }
 

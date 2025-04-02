@@ -26,6 +26,7 @@ export class BMConfigService implements OnModuleInit {
     async onModuleInit() {
         this.isBMConfigInitialized = this.getbookmakerFancyConfig();
         this.isWLConfigInitialized = this.fetchActiveWhiteLabels();
+        this.trackBMfacnyConfigChange();
     }
 
 
@@ -47,7 +48,7 @@ export class BMConfigService implements OnModuleInit {
 
                 if (msg.channel == 'bookmaker_fancy_config_update') {
                     const payloadObject = JSON.parse(msg?.payload) as BookmakerFancyConfigUpdate;
-                    if (payloadObject.type == ConfigType.AUTO_BF) {
+                    if (payloadObject.type == ConfigType.AUTO_BM) {
                         this.setMinMaxSize(payloadObject?.new_min_bet_size, payloadObject?.new_max_bet_size);
                         this.logger.info(`bookmaker_fancy_config_update: ${JSON.stringify(payloadObject)}`, BMConfigService.name);
                     }
