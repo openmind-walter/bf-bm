@@ -7,7 +7,7 @@ export interface BookmakerFancyConfigUpdate {
     type?: ConfigType;
 }
 export enum ConfigType {
-    AUTO_BF = 'AUTO_BF',
+    AUTO_BF = 'AUTO_BM',
     SB = 'SB'
 }
 
@@ -21,4 +21,4 @@ export interface BookmakerFancyConfig {
     ID: number
     MIN_BET_SIZE: never;
     MAX_BET_SIZE: number;
-  }
+}
