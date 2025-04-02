@@ -9,7 +9,7 @@ import { Bookmaker, getMarketRunnerUpdateStatus, getMarketUpdateStatus } from '.
 import { CachedKeys } from 'src/common/cachedKeys';
 import { FeedService } from 'src/feed/feed.service';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
-import { WhiteLabelService } from './white.label.service';
+import { BMConfigService } from './bm.config.service';
 import { Subject } from 'rxjs';
 import { takeUntil, filter, switchMap } from 'rxjs/operators';
 
@@ -22,7 +22,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         private configService: ConfigService,
         private betfairMarketService: BetfairMarketService,
         private feedService: FeedService,
-        private whiteLabelService: WhiteLabelService
+        private wlBmConfigService: BMConfigService
 
     ) { }
 
@@ -30,10 +30,11 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.updateBFBookmakers();
         this.subscribeToFeedMarketUpdate();
         this.subscribeNewWhiteLabelUpdate();
+        this.subscribeBmConifgUpdate();
     }
 
 
-    @Cron(`0 0 */${process.env.SB_EVENT_CORN_HOUR ?? 2} * * *`)
+    @Cron(`0 0 */${process.env.SB_EVENT_CORN_HOUR ?? 1} * * *`)
     async updateBFBookmakers(newWhiteLabels?: number[]) {
         try {
             const eventTypeIds = this.configService.get<string[]>("eventTypeIds");
@@ -62,7 +63,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 if (markets && markets.length > 0) {
 
                     try {
-                        const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
+                        const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets, await this.wlBmConfigService.getBMConfig());
                         await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
                         bookmakerList.push(...bookmakers);
                     } catch (error) {
@@ -80,7 +81,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabels?: number[]) {
         try {
-            const wls = newWhiteLabels ? newWhiteLabels : this.whiteLabelService.getActiveWhiteLabelsId();
+            const wls = newWhiteLabels ? newWhiteLabels : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
             await Promise.all(
@@ -126,7 +127,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             .subscribe({
                 next: async (marketUpdate: MarketUpdate) => {
                     try {
-                        const wls = this.whiteLabelService.getActiveWhiteLabelsId();
+                        const wls = await this.wlBmConfigService.getActiveWhiteLabelsId();
                         const client = this.configService.get('dragonflyClient');
                         const hashKey = this.configService.get('sbHashKey');
                         const redisPubClientFE = this.configService.get('redisPubClientFE');
@@ -180,15 +181,26 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
 
 
-
     private subscribeNewWhiteLabelUpdate() {
-        this.whiteLabelService.getNewWhiteLabelUpdate()
+        this.wlBmConfigService.getNewWhiteLabelUpdate()
             .pipe(
                 filter(newWhiteLabels => newWhiteLabels.length > 0),
                 switchMap(newWhiteLabels => this.updateBFBookmakers(newWhiteLabels))
             )
             .subscribe();
     }
+
+    private subscribeBmConifgUpdate() {
+        this.wlBmConfigService.getBmConfigUpdate()
+            .pipe(
+                takeUntil(this.destroy$),
+                switchMap(() => this.updateBFBookmakers())
+            )
+            .subscribe({
+                error: (err) => this.logger.error(`Error in subscribeBmConifgUpdate: ${err.message}`, BookmakerService.name)
+            });
+    }
+
 
     onModuleDestroy() {
         this.destroy$.next();

@@ -3,12 +3,12 @@ import { CacheModule } from 'src/cache/cache.module';
 import { LoggerService } from 'src/common/logger.service';
 import { BetfairMarketService } from './betfair.market.service';
 import { BookmakerService } from './bookmaker.service';
-import { WhiteLabelService } from './white.label.service';
+import { BMConfigService } from './bm.config.service';
 import { FeedModule } from 'src/feed/feed.module';
 import { SettlementService } from './settlement.service';
 
 @Module({
     imports: [CacheModule, FeedModule],
-    providers: [LoggerService, WhiteLabelService, BetfairMarketService, BookmakerService, SettlementService]
+    providers: [LoggerService, BMConfigService, BetfairMarketService, BookmakerService, SettlementService]
 })
 export class BfBookmakerModule { }

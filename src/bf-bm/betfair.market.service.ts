@@ -7,6 +7,7 @@ import axios, { AxiosInstance } from 'axios';
 import { MarketBook } from './model/marketBook';
 import { Bookmaker } from './model/bookmaker';
 import { delay } from 'rxjs';
+import { BMConfig } from './model/bmConfig';
 
 
 @Injectable()
@@ -41,9 +42,8 @@ export class BetfairMarketService {
 
     async getMatchOddsMarkets(eventTypeId) {
         try {
-            const params = { maxResults: 99 };
             const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
-            const response = await this.axiosInstance.get(url, { params });
+            const response = await this.axiosInstance.get(url);
             if (!response.data?.data) return []
             let markets = response.data?.data as MarketCatalogue[];
             return markets.map(market => {
@@ -58,7 +58,7 @@ export class BetfairMarketService {
     }
 
 
-    async getMarketBookmaker(markets: { marketId: string }[]) {
+    async getMarketBookmaker(markets: { marketId: string }[], bmConfig?: BMConfig) {
         if (!markets?.length) return;
         const marketIdChunks = [];
         for (let i = 0; i < markets.length; i += 10) {
@@ -78,7 +78,7 @@ export class BetfairMarketService {
                 ?.map(marketsBook => {
                     const marketData = markets?.find(md => md.marketId == marketsBook.marketId);
                     if (!marketData) return null;
-                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId);
+                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId, bmConfig);
                 })
                 .filter(Boolean);
 

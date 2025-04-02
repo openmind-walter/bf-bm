@@ -1,3 +1,4 @@
+import { BMConfig } from "./bmConfig";
 import { MarketBook, MarketbookRunner, RunnerStatus } from "./marketBook";
 import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCatalogue";
 
@@ -18,7 +19,7 @@ export class BookmakerRunner {
         bookmakerRunner.runnerName = marketRunner.runnerName;
         bookmakerRunner.backPrice = marketbookRunner?.ex?.availableToBack[0]?.price || 0;
         bookmakerRunner.backVolume = marketbookRunner?.ex?.availableToBack[0]?.size || 0;
-        if ((["1", "2", "4"].includes(eventTypeId)) ) {
+        if ((["1", "2", "4"].includes(eventTypeId))) {
             bookmakerRunner.layPrice = marketbookRunner?.ex?.availableToLay[0]?.price || 0;
             bookmakerRunner.layVolume = marketbookRunner?.ex?.availableToLay[0]?.size || 0;
         }
@@ -48,8 +49,8 @@ export class Bookmaker {
     name: string;
     eventId: string;
     eventName?: string;
-    minBet: number;
-    maxBet: number
+    minBet?: number;
+    maxBet?: number
     isActive: number;
     bettingType: string;
     betAllow: number;
@@ -66,7 +67,7 @@ export class Bookmaker {
     runners: BookmakerRunner[];
     topic?: string
 
-    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook, serviceId) {
+    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook, serviceId, bmConfig?: BMConfig) {
         let bookmaker = new Bookmaker();
         bookmaker.name = "Bookmaker"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
@@ -81,6 +82,8 @@ export class Bookmaker {
         bookmaker.eventType = marketCatalogue?.eventType;
         bookmaker.bettingType = "ODDS";
         bookmaker.status = BookmakerStaus.OPEN;
+        if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
+        if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.maxBet = bmConfig.minBetSize;
         bookmaker.offPlayMaxBet = 25000;
         bookmaker.isOtherRateActive = 0;
         bookmaker.providerId = "0"
