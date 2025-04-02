@@ -84,24 +84,25 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const wls = newWhiteLabels ? newWhiteLabels : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
-            await Promise.all(
-                wls.flatMap(wl =>
-                    bookmakers.map(bookmaker => {
-                        const serviceId = `${wl}-${bookmaker.serviceId}`
-                        const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl,
-                            bookmaker.serviceId,
-                            bookmaker.providerId);
-                        const field = CachedKeys.getBookMakerHashField(
-                            bookmaker.eventId,
-                            serviceId,
-                            bookmaker.providerId
-                        );
-                        return this.cacheService.hset(client, hashKey, field, JSON.stringify({ ...bookmaker, serviceId, topic }));
-                    })
-                )
-            );
+            const redisPubClientFE = this.configService.get('redisPubClientFE');
+            const pipeline = this.cacheService.pipeline(client);
+
+            wls.forEach(wl => {
+                bookmakers.forEach(bookmaker => {
+                    const serviceId = `${wl}-${bookmaker.serviceId}`;
+                    const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
+                    const field = CachedKeys.getBookMakerHashField(bookmaker.eventId, serviceId, bookmaker.providerId);
+                    const bookmakerData = { ...bookmaker, serviceId, topic };
+                    const bookmakerDataString = JSON.stringify(bookmakerData)
+                    pipeline.hset(hashKey, field, JSON.stringify(bookmakerDataString));
+                    this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
+                        this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
+                    );
+                });
+            });
+            await this.cacheService.executePipeline(pipeline);
         } catch (error) {
-            this.logger.error(`cache bookmakers by whiteLabel: ${error.message}`, BookmakerService.name);
+            this.logger.error(`cacheBookmakersByWhiteLabel: ${error.message}`, BookmakerService.name);
         }
     }
 
