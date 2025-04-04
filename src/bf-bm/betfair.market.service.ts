@@ -39,6 +39,9 @@ export class BetfairMarketService {
         return this.marketEventMap.get(marketId);
     }
 
+    getActiveEvents() {
+        return [...this.marketEventMap.values()];
+    }
 
     async getMatchOddsMarkets(eventTypeId) {
         try {
