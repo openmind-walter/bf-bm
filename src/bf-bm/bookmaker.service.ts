@@ -235,7 +235,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         if (!data) return;
                         let bookmaker: Bookmaker = JSON.parse(data) as Bookmaker;
                         if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
+                        else  if(bmConfig?.maxBetSize ) delete bookmaker.maxBet;
                         if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.minBet = bmConfig.minBetSize;
+                        else if(bmConfig?.minBetSize) delete bookmaker.minBet;
                         const bookmakerUpdate = JSON.stringify(bookmaker);
 
                         const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, serviceId, bookmaker.providerId);
