@@ -1,6 +1,5 @@
 import { MarketUpdate, MarketUpdateRunner } from "src/common/model/marketUpdate";
 import { BMConfig } from "./bmConfig";
-import { MarketBook, MarketbookRunner, RunnerStatus } from "./marketBook";
 import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCatalogue";
 
 export class BookmakerRunner {
@@ -14,7 +13,7 @@ export class BookmakerRunner {
     sort: number;
     status: BookmakerRunnerStaus;
 
-    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, markeRunnerUpdate: MarketUpdateRunner, eventTypeId) {
+    static mapFromMarketCatalogueRunner( marketRunner: RunnerCatalogue, markeRunnerUpdate: MarketUpdateRunner, eventTypeId) {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;
@@ -25,7 +24,7 @@ export class BookmakerRunner {
             bookmakerRunner.layVolume = markeRunnerUpdate?.ex?.als[0] || 0;
         }
         bookmakerRunner.handicap = 0;
-        bookmakerRunner.sort = sort;
+        bookmakerRunner.sort = marketRunner.sortPriority;
         bookmakerRunner.status = getMarketRunnerUpdateStatus(markeRunnerUpdate?.st);
         return bookmakerRunner;
     }
@@ -90,15 +89,15 @@ export class Bookmaker {
         bookmaker.providerId = "0"
         bookmaker.serviceId = serviceId;
         bookmaker.runners = marketUpdate.r
-            .map((runner, i) => {
+            .map((runner) => {
                 const marketRunner = marketCatalogue?.runners?.find(
                     mr => mr.selectionId === runner.id
                 );
                 return marketRunner
-                    ? BookmakerRunner.mapFromMarketCatalogueRunner(i + 1, marketRunner, runner, bookmaker.eventType.id)
+                    ? BookmakerRunner.mapFromMarketCatalogueRunner( marketRunner, runner, bookmaker.eventType.id)
                     : null;
             })
-            .filter(Boolean);
+            .filter(Boolean)?.sort((a, b) => a?.sort - b?.sort);;
 
 
         return bookmaker;
