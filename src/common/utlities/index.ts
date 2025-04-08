@@ -13,3 +13,10 @@ export  function chunkArray<T>(array: T[], size: number): T[][] {
       array.slice(i * size, i * size + size)
   );
 }
+
+export  function extractBfStreamStatusValues(snapshot: Record<string, any>): any[] {
+  return Object.entries(snapshot)
+    .filter(([key]) => key.startsWith("bf_"))
+    .map(([, value]) => value);
+}
+

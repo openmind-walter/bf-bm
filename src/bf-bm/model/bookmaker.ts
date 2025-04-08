@@ -1,3 +1,4 @@
+import { MarketUpdate, MarketUpdateRunner } from "src/common/model/marketUpdate";
 import { BMConfig } from "./bmConfig";
 import { MarketBook, MarketbookRunner, RunnerStatus } from "./marketBook";
 import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCatalogue";
@@ -13,19 +14,19 @@ export class BookmakerRunner {
     sort: number;
     status: BookmakerRunnerStaus;
 
-    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, marketbookRunner: MarketbookRunner, eventTypeId) {
+    static mapFromMarketCatalogueRunner(sort, marketRunner: RunnerCatalogue, markeRunnerUpdate: MarketUpdateRunner, eventTypeId) {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;
-        bookmakerRunner.backPrice = marketbookRunner?.ex?.availableToBack[0]?.price || 0;
-        bookmakerRunner.backVolume = marketbookRunner?.ex?.availableToBack[0]?.size || 0;
+        bookmakerRunner.backPrice = markeRunnerUpdate?.ex?.abp[0] || 0;
+        bookmakerRunner.backVolume = markeRunnerUpdate?.ex?.abs[0] || 0;
         if ((["1", "2", "4"].includes(eventTypeId))) {
-            bookmakerRunner.layPrice = marketbookRunner?.ex?.availableToLay[0]?.price || 0;
-            bookmakerRunner.layVolume = marketbookRunner?.ex?.availableToLay[0]?.size || 0;
+            bookmakerRunner.layPrice = markeRunnerUpdate?.ex?.alp[0] || 0;
+            bookmakerRunner.layVolume = markeRunnerUpdate?.ex?.als[0] || 0;
         }
         bookmakerRunner.handicap = 0;
         bookmakerRunner.sort = sort;
-        bookmakerRunner.status = marketbookRunner.status != RunnerStatus.ACTIVE ? BookmakerRunnerStaus.CLOSED : BookmakerRunnerStaus.ACTIVE;
+        bookmakerRunner.status = getMarketRunnerUpdateStatus(markeRunnerUpdate?.st);
         return bookmakerRunner;
     }
 
@@ -67,7 +68,7 @@ export class Bookmaker {
     runners: BookmakerRunner[];
     topic?: string
 
-    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketBook: MarketBook, serviceId, bmConfig?: BMConfig) {
+    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketUpdate: MarketUpdate, serviceId, bmConfig?: BMConfig) {
         let bookmaker = new Bookmaker();
         bookmaker.name = "Bookmaker"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
@@ -81,20 +82,20 @@ export class Bookmaker {
         bookmaker.type = BookmakerType.MATCH_ODDS;
         bookmaker.eventType = marketCatalogue?.eventType;
         bookmaker.bettingType = "ODDS";
-        bookmaker.status = BookmakerStaus.OPEN;
+        bookmaker.status = getMarketUpdateStatus(marketUpdate.st);
         if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
         if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.minBet = bmConfig.minBetSize;
         bookmaker.offPlayMaxBet = 25000;
         bookmaker.isOtherRateActive = 0;
         bookmaker.providerId = "0"
         bookmaker.serviceId = serviceId;
-        bookmaker.runners = marketBook.runners
-            .map((marketbookRunner, i) => {
+        bookmaker.runners = marketUpdate.r
+            .map((runner, i) => {
                 const marketRunner = marketCatalogue?.runners?.find(
-                    mr => mr.selectionId === marketbookRunner.selectionId
+                    mr => mr.selectionId === runner.id
                 );
                 return marketRunner
-                    ? BookmakerRunner.mapFromMarketCatalogueRunner(i + 1, marketRunner, marketbookRunner, bookmaker.eventType.id)
+                    ? BookmakerRunner.mapFromMarketCatalogueRunner(i + 1, marketRunner, runner, bookmaker.eventType.id)
                     : null;
             })
             .filter(Boolean);

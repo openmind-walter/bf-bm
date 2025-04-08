@@ -8,6 +8,7 @@ import { MarketBook } from './model/marketBook';
 import { Bookmaker } from './model/bookmaker';
 import { delay } from 'rxjs';
 import { BMConfig } from './model/bmConfig';
+import { FeedService } from 'src/feed/feed.service';
 
 
 @Injectable()
@@ -17,7 +18,8 @@ export class BetfairMarketService {
     private axiosInstance: AxiosInstance;
     constructor(
         private logger: LoggerService,
-        private configService: ConfigService
+        private configService: ConfigService,
+        private feedService: FeedService,
     ) {
         this.axiosInstance = axios.create({
             httpAgent: new http.Agent({
@@ -72,14 +74,14 @@ export class BetfairMarketService {
         const serviceId = this.configService.get<string>('serviceId');
         for (let i = 0; i < marketIdChunks.length; i++) {
             if (requestsInCurrentSecond >= 3) {
-                await delay(1000); // Wait 1 second before continuing
+                // await delay(1000); // Wait 1 second before continuing
                 requestsInCurrentSecond = 0; // Reset counter after delay
             }
             const marketIds = marketIdChunks[i];
-            const marketsBooks = await this.getListOfMarketBook(marketIds.join(','));
-            const bookMakers = marketsBooks
+            const marketsUpdate = await this.feedService.getMarketStatusStream(marketIds);
+            const bookMakers = marketsUpdate
                 ?.map(marketsBook => {
-                    const marketData = markets?.find(md => md.marketId == marketsBook.marketId);
+                    const marketData = markets?.find(md => md.marketId == marketsBook.id);
                     if (!marketData) return null;
                     return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId, bmConfig);
                 })

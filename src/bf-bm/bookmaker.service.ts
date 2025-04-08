@@ -1,6 +1,5 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-
 import { CacheService } from 'src/cache/cache.service';
 import { LoggerService } from 'src/common/logger.service';
 import { BetfairMarketService } from './betfair.market.service';
@@ -11,7 +10,7 @@ import { FeedService } from 'src/feed/feed.service';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
 import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
-import { takeUntil, filter, switchMap } from 'rxjs/operators';
+import { takeUntil, filter, switchMap, timeout } from 'rxjs/operators';
 
 
 @Injectable()
@@ -28,11 +27,11 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     ) { }
 
     onModuleInit() {
+        timeout(10000)
         this.updateBFBookmakers();
         this.subscribeToFeedMarketUpdate();
         this.subscribeNewWhiteLabelUpdate();
         this.subscribeBmConifgUpdate();
-
         setInterval(() => {
             this.updateBFBookmakers().catch(err =>
                 this.logger.error(`Error in updateBFBookmakers: ${err.message}`, BookmakerService.name)
@@ -163,7 +162,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                             bookmaker.runners.forEach(runner => {
                                 const marketUpdateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                                 if (!marketUpdateRunner?.ex) return;
-                                runner.status = marketUpdateRunner?.st ? getMarketRunnerUpdateStatus(marketUpdateRunner.st) : runner.status;
+                                if (marketUpdateRunner?.st)
+                                    runner.status = getMarketRunnerUpdateStatus(marketUpdateRunner.st);
                                 runner.backPrice = marketUpdateRunner.ex.abp?.[0] ?? runner.backPrice;
                                 runner.backVolume = marketUpdateRunner.ex.abs?.[0] ?? runner.backVolume;
                                 if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
@@ -236,9 +236,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         if (!data) return;
                         let bookmaker: Bookmaker = JSON.parse(data) as Bookmaker;
                         if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
-                        else  if(bookmaker?.maxBet) delete bookmaker.maxBet;
+                        else if (bookmaker?.maxBet) delete bookmaker.maxBet;
                         if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.minBet = bmConfig.minBetSize;
-                        else if(bookmaker?.minBet) delete bookmaker.minBet;
+                        else if (bookmaker?.minBet) delete bookmaker.minBet;
                         const bookmakerUpdate = JSON.stringify(bookmaker);
 
                         const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, serviceId, bookmaker.providerId);

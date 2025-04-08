@@ -7,6 +7,10 @@ import { BehaviorSubject, throwError, timer } from 'rxjs';
 import * as operators from 'rxjs/operators';
 import * as WebSocket from 'ws';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
+import { ConfigService } from '@nestjs/config';
+import axios, { AxiosInstance } from 'axios';
+import * as http from 'http';
+import { extractBfStreamStatusValues } from 'src/common/utlities';
 
 @Injectable()
 export class FeedService implements OnModuleInit, OnModuleDestroy {
@@ -16,8 +20,21 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     private readonly reconnectInterval = 5000;
     private isReconnecting = false;
     private marketUpdate$ = new BehaviorSubject<MarketUpdate>(null);
+    private isFeedInitialized: Promise<void>;
+    private axiosInstance: AxiosInstance;
 
-    constructor(private authService: AuthService, private logger: LoggerService) { }
+
+
+    constructor(private authService: AuthService, private logger: LoggerService, private configService: ConfigService) {
+        this.axiosInstance = axios.create({
+            httpAgent: new http.Agent({
+                keepAlive: true,
+                maxSockets: 100,
+                maxFreeSockets: 50,
+                timeout: 5000,
+            }),
+        });
+    }
 
     onModuleInit() {
         this.initializeFeed();
@@ -25,8 +42,10 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
 
     private async initializeFeed() {
         try {
-            await this.authService.initializeAuth();
-            this.connectToFeed();
+            this.isFeedInitialized = this.authService.initializeAuth().then(() => {
+                this.connectToFeed();
+            });
+            ;
         } catch (error) {
             this.logger.error(`❌ Unable to initialize Feed ${error}`, FeedService.name);
         }
@@ -84,7 +103,7 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
                 if (msg?.id) {
                     this.marketUpdate$.next(msg as MarketUpdate);
                 }
-    
+
             },
             error: (err) => {
                 this.logger.error("❌ WebSocket error:", FeedService.name);
@@ -142,5 +161,45 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     getMarketUpdate() {
         return this.marketUpdate$.asObservable();
     }
+
+    async getMarketStatusStream(bfMarketIds: string[]) {
+        try {
+            await this.isFeedInitialized 
+            const access_token = await this.authService.getAccessToken();
+
+            if (!access_token) {
+
+                this.logger.error("unable  to get   access_token ", FeedService.name);
+                return
+            }
+
+            const market_ids = bfMarketIds.map(m => `bf_${m}`).join(',');
+            const body = {
+                market_ids,
+                return_snapshot: "Y",
+                statuses: "2,3"
+            }
+         
+            const url =  `${this.configService.get('BF_FEED_URL')}/market/status`;
+            const response = await this.axiosInstance.post(url, body,
+                {
+                    headers: {
+                        Authorization: `Bearer ${access_token}`,
+                        "Content-Type": "application/json",
+                    },
+                    withCredentials: true
+                }
+            );
+            return (response.data?.snapshot ? extractBfStreamStatusValues(response.data?.snapshot) : []) as MarketUpdate[]
+        } catch (error) {
+            this.logger.error(
+                `get market status stream ${error}`,
+                FeedService.name,
+            );
+            return []
+        }
+    }
+
 }
+
 

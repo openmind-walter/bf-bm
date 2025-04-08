@@ -11,11 +11,13 @@ export class AuthService {
     private refresh_token: string;
     private feedUrl: string;
     private userId: string
+    private isAccess_tokenInitialized: Promise<void>;
     constructor(private logger: LoggerService, private configService: ConfigService) { }
 
 
     initializeAuth() {
-        return this.login().then(() => this.getFeedUrl())
+        this.isAccess_tokenInitialized = this.login().then(() => this.getFeedUrl());
+        return this.isAccess_tokenInitialized;
     }
     private async login() {
         if (!this.configService.get('API_URL')) {
@@ -73,6 +75,10 @@ export class AuthService {
 
     getFeedURL() {
         return this.feedUrl;
+    }
+    async getAccessToken() {
+        await this.isAccess_tokenInitialized
+        return this.access_token;
     }
 
 }
