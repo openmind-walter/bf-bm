@@ -25,13 +25,15 @@ export class AuthService {
             process.exit(1);
         }
         const USERNAME = this.configService.get('accountUsername'),
-            PASSWORD = this.configService.get('accountPassword');
+            PASSWORD = this.configService.get('accountPassword'),
+            COUNTRY_CODE = 'ET';
         const errLog = `unable  to login to  account username  ${USERNAME} , password ${PASSWORD} , exiting service ...`
         try {
             const URL = `${this.configService.get('API_URL')}/v1/api/auth/user_login`
             const userData = (await axios.post(URL, {
+                USERNAME,
                 PASSWORD,
-                USERNAME
+                COUNTRY_CODE
             }))?.data as AuthUser;
 
             if (!userData) {

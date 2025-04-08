@@ -96,6 +96,7 @@ export class BMConfigService implements OnModuleInit {
         }
     }
     private checkWhiteLabelUpdate(oldWhiteLabels: WhiteLabel[], newWhiteLabels: WhiteLabel[]) {
+        if (oldWhiteLabels?.length == 0) return
         const oldIDs = new Set(oldWhiteLabels.map(wl => wl.ID));
         const newIDs = newWhiteLabels
             .filter(wl => !oldIDs.has(wl.ID))
