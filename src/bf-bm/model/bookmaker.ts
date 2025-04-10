@@ -1,5 +1,4 @@
 import { MarketUpdate, MarketUpdateRunner } from "src/common/model/marketUpdate";
-import { BMConfig } from "./bmConfig";
 import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCatalogue";
 
 export class BookmakerRunner {
@@ -67,7 +66,7 @@ export class Bookmaker {
     runners: BookmakerRunner[];
     topic?: string
 
-    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketUpdate: MarketUpdate, serviceId, bmConfig?: BMConfig) {
+    static mapFromMarketCatalogue(marketCatalogue: MarketData, marketUpdate: MarketUpdate, serviceId) {
         let bookmaker = new Bookmaker();
         bookmaker.name = "Bookmaker"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
@@ -82,8 +81,6 @@ export class Bookmaker {
         bookmaker.eventType = marketCatalogue?.eventType;
         bookmaker.bettingType = "ODDS";
         bookmaker.status = getMarketUpdateStatus(marketUpdate.st);
-        if (bmConfig?.maxBetSize && bmConfig?.maxBetSize > 0) bookmaker.maxBet = bmConfig.maxBetSize;
-        if (bmConfig?.minBetSize && bmConfig?.minBetSize > 0) bookmaker.minBet = bmConfig.minBetSize;
         bookmaker.offPlayMaxBet = 25000;
         bookmaker.isOtherRateActive = 0;
         bookmaker.providerId = "0"

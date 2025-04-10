@@ -70,7 +70,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
 
                     try {
-                        const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets, await this.wlBmConfigService.getBMConfig());
+                        const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
                         await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
                         bookmakerList.push(...bookmakers);
                     } catch (error) {
@@ -89,6 +89,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabels?: number[]) {
         try {
             const wls = newWhiteLabels ? newWhiteLabels : await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const bmConfigs = await this.wlBmConfigService.getBMConfig();
+
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
             const redisPubClientFE = this.configService.get('redisPubClientFE');
@@ -96,6 +98,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
             wls.forEach(wl => {
                 bookmakers.forEach(bookmaker => {
+                    const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl) ?? bmConfigs.find(c => !c?.whiteLabelId)
+                    bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
+                    bookmaker.maxBet = bmConfig?.maxBetSize! > 0 ? bmConfig.maxBetSize : undefined;
+
+                    if (!bookmaker.minBet) delete bookmaker.minBet;
+                    if (!bookmaker.maxBet) delete bookmaker.maxBet;
                     const serviceId = `${wl}-${bookmaker.serviceId}`;
                     const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
                     const field = CachedKeys.getBookMakerHashField(bookmaker.eventId, serviceId, bookmaker.providerId);
@@ -168,9 +176,10 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                                 const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                                 if (!updateRunner?.ex) continue;
                                 if (updateRunner.st != null) {
-                                    if (runner.status != getMarketRunnerUpdateStatus(updateRunner.st))
+                                    if (runner.status != getMarketRunnerUpdateStatus(updateRunner.st)) {
                                         runner.status = getMarketRunnerUpdateStatus(updateRunner.st);
-                                    changed = true;
+                                        changed = true;
+                                    }
                                 }
                                 if (updateRunner.ex?.abp?.[0] != null && runner.backPrice != updateRunner.ex.abp?.[0]) {
                                     runner.backPrice = updateRunner.ex.abp?.[0];
@@ -182,7 +191,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                                 }
 
                                 if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
-                                    if ( updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp?.[0]) {
+                                    if (updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp?.[0]) {
                                         runner.layPrice = updateRunner.ex.alp?.[0];
                                         changed = true;
                                     }
@@ -258,7 +267,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const serviceId = this.configService.get<string>('serviceId');
 
             // Pre-fetch white labels & config once
-            const [wls, bmConfig] = await Promise.all([
+            const [wls, bmConfigs] = await Promise.all([
                 this.wlBmConfigService.getActiveWhiteLabelsId(),
                 this.wlBmConfigService.getBMConfig()
             ]);
@@ -283,18 +292,13 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                         try {
                             const bookmaker: Bookmaker = JSON.parse(data);
+                            const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl) ?? bmConfigs.find(c => !c?.whiteLabelId)
 
-                            if (bmConfig?.maxBetSize && bmConfig.maxBetSize > 0) {
-                                bookmaker.maxBet = bmConfig.maxBetSize;
-                            } else {
-                                delete bookmaker.maxBet;
-                            }
+                            bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
+                            bookmaker.maxBet = bmConfig?.maxBetSize! > 0 ? bmConfig.maxBetSize : undefined;
 
-                            if (bmConfig?.minBetSize && bmConfig.minBetSize > 0) {
-                                bookmaker.minBet = bmConfig.minBetSize;
-                            } else {
-                                delete bookmaker.minBet;
-                            }
+                            if (!bookmaker.minBet) delete bookmaker.minBet;
+                            if (!bookmaker.maxBet) delete bookmaker.maxBet;
 
                             const bookmakerUpdate = JSON.stringify(bookmaker);
                             const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, serviceId, bookmaker.providerId);

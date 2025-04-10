@@ -6,8 +6,6 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
 import { MarketBook } from './model/marketBook';
 import { Bookmaker } from './model/bookmaker';
-import { delay } from 'rxjs';
-import { BMConfig } from './model/bmConfig';
 import { FeedService } from 'src/feed/feed.service';
 
 
@@ -63,7 +61,7 @@ export class BetfairMarketService {
     }
 
 
-    async getMarketBookmaker(markets: { marketId: string }[], bmConfig?: BMConfig) {
+    async getMarketBookmaker(markets: { marketId: string }[]) {
         if (!markets?.length) return;
         const marketIdChunks = [];
         for (let i = 0; i < markets.length; i += 10) {
@@ -83,7 +81,7 @@ export class BetfairMarketService {
                 ?.map(marketsBook => {
                     const marketData = markets?.find(md => md.marketId == marketsBook.id);
                     if (!marketData) return null;
-                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId, bmConfig);
+                    return Bookmaker.mapFromMarketCatalogue(marketData, marketsBook, serviceId);
                 })
                 .filter(Boolean);
 
