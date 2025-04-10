@@ -162,30 +162,42 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                             }
 
                             bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
-
+                            let changed = false;
                             for (const runner of bookmaker.runners) {
-                                const updateRunner = marketUpdate.r.find(r => r.id === runner.selectionId);
-                                if (!updateRunner?.ex) continue;
 
-                                if (updateRunner.st) {
-                                    runner.status = getMarketRunnerUpdateStatus(updateRunner.st);
+                                const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
+                                if (!updateRunner?.ex) continue;
+                                if (updateRunner.st != null) {
+                                    if (runner.status != getMarketRunnerUpdateStatus(updateRunner.st))
+                                        runner.status = getMarketRunnerUpdateStatus(updateRunner.st);
+                                    changed = true;
                                 }
-                                if (updateRunner.ex?.abp?.[0] != null)
+                                if (updateRunner.ex?.abp?.[0] != null && runner.backPrice != updateRunner.ex.abp?.[0]) {
                                     runner.backPrice = updateRunner.ex.abp?.[0];
-                                if (updateRunner.ex?.abs?.[0] != null)
+                                    changed = true;
+                                }
+                                if (updateRunner.ex?.abs?.[0] != null && runner.backVolume != updateRunner.ex.abs?.[0]) {
                                     runner.backVolume = updateRunner.ex.abs?.[0];
+                                    changed = true;
+                                }
 
                                 if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
-                                    if (updateRunner?.ex?.alp?.[0] != null)
+                                    if ( updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp?.[0]) {
                                         runner.layPrice = updateRunner.ex.alp?.[0];
-                                    if (updateRunner?.ex?.als?.[0] != null)
-                                        runner.layVolume = updateRunner.ex.als?.[0] ?? runner.layVolume;
+                                        changed = true;
+                                    }
+
+                                    if (updateRunner?.ex?.als?.[0] != null && runner.layVolume != updateRunner.ex.als?.[0]) {
+                                        runner.layVolume = updateRunner.ex.als?.[0];
+                                        changed = true;
+                                    }
                                 }
                             }
-
-                            const bookmakerUpdate = JSON.stringify(bookmaker);
-                            pipeline.hset(hashKey, field, bookmakerUpdate);
-                            publishList.push({ wl, bookmaker });
+                            if (changed) {
+                                const bookmakerUpdate = JSON.stringify(bookmaker);
+                                pipeline.hset(hashKey, field, bookmakerUpdate);
+                                publishList.push({ wl, bookmaker });
+                            }
                         }
 
                         await this.cacheService.executePipeline(pipeline);
