@@ -27,7 +27,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     ) { }
 
     onModuleInit() {
-        timeout(10000)
+        timeout(15000)
         this.updateBFBookmakers();
         this.subscribeToFeedMarketUpdate();
         this.subscribeNewWhiteLabelUpdate();
@@ -128,6 +128,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
 
 
+    private marketUpdateLocks: Map<string, Promise<void>> = new Map();
+
     private subscribeToFeedMarketUpdate() {
         this.feedService.getMarketUpdate()
             .pipe(
@@ -135,104 +137,124 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 takeUntil(this.destroy$)
             )
             .subscribe({
-                next: async (marketUpdate: MarketUpdate) => {
-                    try {
-                        const wls = await this.wlBmConfigService.getActiveWhiteLabelsId();
-                        const client = this.configService.get('dragonflyClient');
-                        const hashKey = this.configService.get('sbHashKey');
-                        const redisPubClientFE = this.configService.get('redisPubClientFE');
-                        const serviceId = this.configService.get<string>('serviceId');
-                        const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
-                        const pipeline = this.cacheService.pipeline(client);
-
-                        const bookmakerDataList = await Promise.allSettled(
-                            wls.map(wl => {
-                                const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
-                                return this.cacheService.hGet(client, hashKey, field)
-                                    .then(data => ({ wl, field, data }))
-                            })
-                        );
-
-                        const publishList: { wl; bookmaker: Bookmaker }[] = [];
-
-                        for (const result of bookmakerDataList) {
-                            if (result.status !== "fulfilled") continue;
-
-                            const { wl, field, data } = result.value;
-                            if (!data) continue;
-
-                            let bookmaker: Bookmaker;
-                            try {
-                                bookmaker = JSON.parse(data);
-                            } catch (e) {
-                                console.warn(`JSON parse error for wl ${wl}:`, e);
-                                continue;
-                            }
-
-                            bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
-                            let changed = false;
-                            for (const runner of bookmaker.runners) {
-
-                                const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
-                                if (!updateRunner?.ex) continue;
-                                if (updateRunner.st != null) {
-                                    if (runner.status != getMarketRunnerUpdateStatus(updateRunner.st)) {
-                                        runner.status = getMarketRunnerUpdateStatus(updateRunner.st);
-                                        changed = true;
-                                    }
-                                }
-                                if (updateRunner.ex?.abp?.[0] != null && runner.backPrice != updateRunner.ex.abp?.[0]) {
-                                    runner.backPrice = updateRunner.ex.abp?.[0];
-                                    changed = true;
-                                }
-                                if (updateRunner.ex?.abs?.[0] != null && runner.backVolume != updateRunner.ex.abs?.[0]) {
-                                    runner.backVolume = updateRunner.ex.abs?.[0];
-                                    changed = true;
-                                }
-
-                                if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
-                                    if (updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp?.[0]) {
-                                        runner.layPrice = updateRunner.ex.alp?.[0];
-                                        changed = true;
-                                    }
-
-                                    if (updateRunner?.ex?.als?.[0] != null && runner.layVolume != updateRunner.ex.als?.[0]) {
-                                        runner.layVolume = updateRunner.ex.als?.[0];
-                                        changed = true;
-                                    }
-                                }
-                            }
-                            if (changed) {
-                                const bookmakerUpdate = JSON.stringify(bookmaker);
-                                pipeline.hset(hashKey, field, bookmakerUpdate);
-                                publishList.push({ wl, bookmaker });
-                            }
+                next: (marketUpdate: MarketUpdate) => {
+                    const marketId = marketUpdate.id;
+    
+                    // Chain the update for this market to maintain order
+                    const currentLock = this.marketUpdateLocks.get(marketId) || Promise.resolve();
+    
+                    const nextLock = currentLock
+                        .catch(() => {}) // swallow previous errors to continue the chain
+                        .then(() => this.handleMarketUpdate(marketUpdate));
+    
+                    this.marketUpdateLocks.set(marketId, nextLock);
+    
+                    // Clean up the lock map after it's done
+                    nextLock.finally(() => {
+                        if (this.marketUpdateLocks.get(marketId) === nextLock) {
+                            this.marketUpdateLocks.delete(marketId);
                         }
-
-                        await this.cacheService.executePipeline(pipeline);
-
-                        setImmediate(() => {
-                            for (const { wl, bookmaker } of publishList) {
-                                const marketPubKey = CachedKeys.getBookMakerPub(
-                                    bookmaker.marketId,
-                                    wl,
-                                    serviceId,
-                                    bookmaker.providerId
-                                );
-
-                                this.cacheService.publish(redisPubClientFE, marketPubKey, JSON.stringify(bookmaker))
-                                    .catch(err => {
-                                        console.error(`Error publishing market update for ${marketPubKey}:`, err);
-                                    });
-                            }
-                        });
-                    } catch (err) {
-                        console.error("Error receiving market updates:", err);
-                    }
+                    });
                 },
                 error: (err) => console.error("Error receiving market updates:", err),
             });
     }
+    private async handleMarketUpdate(marketUpdate: MarketUpdate) {
+        try {
+            const wls = await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const client = this.configService.get('dragonflyClient');
+            const hashKey = this.configService.get('sbHashKey');
+            const redisPubClientFE = this.configService.get('redisPubClientFE');
+            const serviceId = this.configService.get<string>('serviceId');
+            const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
+            const pipeline = this.cacheService.pipeline(client);
+    
+            const bookmakerDataList = await Promise.allSettled(
+                wls.map(wl => {
+                    const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
+                    return this.cacheService.hGet(client, hashKey, field)
+                        .then(data => ({ wl, field, data }))
+                })
+            );
+    
+            const publishList: { wl; bookmaker: Bookmaker }[] = [];
+    
+            for (const result of bookmakerDataList) {
+                if (result.status !== "fulfilled") continue;
+    
+                const { wl, field, data } = result.value;
+                if (!data) continue;
+    
+                let bookmaker: Bookmaker;
+                try {
+                    bookmaker = JSON.parse(data);
+                } catch (e) {
+                    console.warn(`JSON parse error for wl ${wl}:`, e);
+                    continue;
+                }
+    
+                bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
+                let changed = false;
+                for (const runner of bookmaker.runners) {
+                    const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
+                    if (!updateRunner?.ex) continue;
+    
+                    if (updateRunner.st != null) {
+                        const newStatus = getMarketRunnerUpdateStatus(updateRunner.st);
+                        if (runner.status !== newStatus) {
+                            runner.status = newStatus;
+                            changed = true;
+                        }
+                    }
+                    if (updateRunner.ex?.abp?.[0] != null && runner.backPrice != updateRunner.ex.abp[0]) {
+                        runner.backPrice = updateRunner.ex.abp[0];
+                        changed = true;
+                    }
+                    if (updateRunner.ex?.abs?.[0] != null && runner.backVolume != updateRunner.ex.abs[0]) {
+                        runner.backVolume = updateRunner.ex.abs[0];
+                        changed = true;
+                    }
+    
+                    if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
+                        if (updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp[0]) {
+                            runner.layPrice = updateRunner.ex.alp[0];
+                            changed = true;
+                        }
+                        if (updateRunner.ex.als?.[0] != null && runner.layVolume != updateRunner.ex.als[0]) {
+                            runner.layVolume = updateRunner.ex.als[0];
+                            changed = true;
+                        }
+                    }
+                }
+    
+                if (changed) {
+                    const bookmakerUpdate = JSON.stringify(bookmaker);
+                    pipeline.hset(hashKey, field, bookmakerUpdate);
+                    publishList.push({ wl, bookmaker });
+                }
+            }
+    
+            await this.cacheService.executePipeline(pipeline);
+    
+            setImmediate(() => {
+                for (const { wl, bookmaker } of publishList) {
+                    const marketPubKey = CachedKeys.getBookMakerPub(
+                        bookmaker.marketId,
+                        wl,
+                        serviceId,
+                        bookmaker.providerId
+                    );
+    
+                    this.cacheService.publish(redisPubClientFE, marketPubKey, JSON.stringify(bookmaker))
+                        .catch(err => {
+                            console.error(`Error publishing market update for ${marketPubKey}:`, err);
+                        });
+                }
+            });
+        } catch (err) {
+            console.error("Error handling market update:", err);
+        }
+    }     
 
     private subscribeNewWhiteLabelUpdate() {
         this.wlBmConfigService.getNewWhiteLabelUpdate()
