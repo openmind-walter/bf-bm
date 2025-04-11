@@ -66,8 +66,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 const eventTypeId = eventTypeIds[i];
                 const markets = marketResults[i];
 
-                if (markets && markets.length > 0) {
-                    this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
+                if (markets && markets?.length > 0) {
+                    // this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
@@ -90,6 +90,10 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         try {
             const wls = newWhiteLabels ? newWhiteLabels : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
+            if (!bmConfigs || bmConfigs?.length == 0) {
+                this.logger.error("boomaker fancy min max config not found", BookmakerService.name);
+                return;
+            }
 
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
@@ -139,16 +143,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             .subscribe({
                 next: (marketUpdate: MarketUpdate) => {
                     const marketId = marketUpdate.id;
-    
+
                     // Chain the update for this market to maintain order
                     const currentLock = this.marketUpdateLocks.get(marketId) || Promise.resolve();
-    
+
                     const nextLock = currentLock
-                        .catch(() => {}) // swallow previous errors to continue the chain
+                        .catch(() => { }) // swallow previous errors to continue the chain
                         .then(() => this.handleMarketUpdate(marketUpdate));
-    
+
                     this.marketUpdateLocks.set(marketId, nextLock);
-    
+
                     // Clean up the lock map after it's done
                     nextLock.finally(() => {
                         if (this.marketUpdateLocks.get(marketId) === nextLock) {
@@ -168,7 +172,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const serviceId = this.configService.get<string>('serviceId');
             const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
             const pipeline = this.cacheService.pipeline(client);
-    
+
             const bookmakerDataList = await Promise.allSettled(
                 wls.map(wl => {
                     const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
@@ -176,15 +180,15 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         .then(data => ({ wl, field, data }))
                 })
             );
-    
+
             const publishList: { wl; bookmaker: Bookmaker }[] = [];
-    
+
             for (const result of bookmakerDataList) {
                 if (result.status !== "fulfilled") continue;
-    
+
                 const { wl, field, data } = result.value;
                 if (!data) continue;
-    
+
                 let bookmaker: Bookmaker;
                 try {
                     bookmaker = JSON.parse(data);
@@ -192,13 +196,13 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     console.warn(`JSON parse error for wl ${wl}:`, e);
                     continue;
                 }
-    
+
                 bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
                 let changed = false;
                 for (const runner of bookmaker.runners) {
                     const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                     if (!updateRunner?.ex) continue;
-    
+
                     if (updateRunner.st != null) {
                         const newStatus = getMarketRunnerUpdateStatus(updateRunner.st);
                         if (runner.status !== newStatus) {
@@ -214,7 +218,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         runner.backVolume = updateRunner.ex.abs[0];
                         changed = true;
                     }
-    
+
                     if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
                         if (updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp[0]) {
                             runner.layPrice = updateRunner.ex.alp[0];
@@ -226,16 +230,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         }
                     }
                 }
-    
+
                 if (changed) {
                     const bookmakerUpdate = JSON.stringify(bookmaker);
                     pipeline.hset(hashKey, field, bookmakerUpdate);
                     publishList.push({ wl, bookmaker });
                 }
             }
-    
+
             await this.cacheService.executePipeline(pipeline);
-    
+
             setImmediate(() => {
                 for (const { wl, bookmaker } of publishList) {
                     const marketPubKey = CachedKeys.getBookMakerPub(
@@ -244,7 +248,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         serviceId,
                         bookmaker.providerId
                     );
-    
+
                     this.cacheService.publish(redisPubClientFE, marketPubKey, JSON.stringify(bookmaker))
                         .catch(err => {
                             console.error(`Error publishing market update for ${marketPubKey}:`, err);
@@ -254,7 +258,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         } catch (err) {
             console.error("Error handling market update:", err);
         }
-    }     
+    }
 
     private subscribeNewWhiteLabelUpdate() {
         this.wlBmConfigService.getNewWhiteLabelUpdate()

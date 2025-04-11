@@ -117,9 +117,12 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     }
 
     private handleReconnect() {
-        if (this.isReconnecting || this.reconnectAttempts >= this.maxReconnectAttempts) {
-            this.logger.info("⏳ Max reconnect attempts reached, not trying again.", FeedService.name);
-            return;
+
+        if (this.isReconnecting) return;
+    
+        if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+            this.logger.info("⏳ Maximum reconnect attempts reached. Not retrying. Exiting ...", FeedService.name);
+            process.exit(1);
         }
 
         this.isReconnecting = true;
@@ -164,7 +167,7 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
 
     async getMarketStatusStream(bfMarketIds: string[]) {
         try {
-            await this.isFeedInitialized 
+            await this.isFeedInitialized
             const access_token = await this.authService.getAccessToken();
 
             if (!access_token) {
@@ -179,8 +182,8 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
                 return_snapshot: "Y",
                 statuses: "2,3"
             }
-         
-            const url =  `${this.configService.get('BF_FEED_URL')}/market/status`;
+
+            const url = `${this.configService.get('BF_FEED_URL')}/market/status`;
             const response = await this.axiosInstance.post(url, body,
                 {
                     headers: {
