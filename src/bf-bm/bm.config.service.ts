@@ -14,7 +14,7 @@ export class BMConfigService implements OnModuleInit {
     private activeWhiteLabels: WhiteLabel[] = [];
     private client: Client;
     private newWhiteLabels$ = new Subject<number[]>();
-    private bmConfigs$ = new Subject<BmFancyConfig[]>();
+    private bmConfigs$ = new Subject<BmFancyConfig>();
     private isBMConfigInitialized: Promise<void>;
     private isWLConfigInitialized: Promise<void>;
     private bmFancyConfigs: BmFancyConfig[]
@@ -115,11 +115,11 @@ export class BMConfigService implements OnModuleInit {
                 minBetSize: config?.MIN_BET_SIZE !== null && config?.MIN_BET_SIZE !== undefined ? Number(config?.MIN_BET_SIZE) : null,
                 maxBetSize: config?.MAX_BET_SIZE !== null && config?.MAX_BET_SIZE !== undefined ? Number(config?.MAX_BET_SIZE) : null,
                 type: config.TYPE,
-                whiteLabelId: config?.WHITE_LABEL_ID
+                 whiteLabelId: config?.WHITE_LABEL_ID
 
             }
         })
-        this.bmConfigs$.next(this.bmFancyConfigs);
+
     }
 
     private updateBookmakerFancyConfig(config: BookmakerFancyConfigUpdate): void {
@@ -137,7 +137,7 @@ export class BMConfigService implements OnModuleInit {
         } else {
             this.bmFancyConfigs.push(updateConfig);
         }
-        this.bmConfigs$.next(this.bmFancyConfigs);
+        this.bmConfigs$.next(updateConfig);
 
     }
 

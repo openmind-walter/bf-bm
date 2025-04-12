@@ -11,6 +11,7 @@ import { MarketUpdate } from 'src/common/model/marketUpdate';
 import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
 import { takeUntil, filter, switchMap, timeout } from 'rxjs/operators';
+import { BmFancyConfig } from './model/bmConfig';
 
 
 @Injectable()
@@ -273,7 +274,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.wlBmConfigService.getBmConfigUpdate()
             .pipe(
                 takeUntil(this.destroy$),
-                switchMap(() => of(this.updateBookmakerWLBMConfgByActiveMarket()))
+                switchMap((bmFancyConfig) => of(this.updateBookmakerWLBMConfgByActiveMarket(bmFancyConfig)))
             )
             .subscribe({
                 error: (err) => this.logger.error(`Error in subscribeBmConifgUpdate: ${err.message}`, BookmakerService.name)
@@ -282,7 +283,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    async updateBookmakerWLBMConfgByActiveMarket() {
+    async updateBookmakerWLBMConfgByActiveMarket(bmFancyConfig: BmFancyConfig) {
         try {
             const activeEventIds = this.betfairMarketService.getActiveEvents();
             if (!activeEventIds?.length) return;
@@ -298,13 +299,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.wlBmConfigService.getBMConfig()
             ]);
 
+            const targetWhiteLabels = bmFancyConfig?.whiteLabelId && bmFancyConfig?.whiteLabelId != 0
+                ? [bmFancyConfig.whiteLabelId]
+                : wls;
+
             await Promise.all(activeEventIds.map(async (eventId) => {
                 try {
                     const pipeline = this.cacheService.pipeline(client);
 
-                    // Use Promise.all to parallelize all Redis GETs
                     const bookmakerDataList = await Promise.all(
-                        wls.map(async (wl) => {
+                        targetWhiteLabels.map(async (wl) => {
                             const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
                             const data = await this.cacheService.hGet(client, hashKey, field);
                             return { wl, field, data };
@@ -318,7 +322,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                         try {
                             const bookmaker: Bookmaker = JSON.parse(data);
-                            const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl) ?? bmConfigs.find(c => !c?.whiteLabelId)
+                            const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl) ?? bmConfigs.find(c => !c?.whiteLabelId);
 
                             bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
                             bookmaker.maxBet = bmConfig?.maxBetSize! > 0 ? bmConfig.maxBetSize : undefined;
@@ -347,6 +351,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     this.logger.error(`Error updating bookmakers for eventId ${eventId}: ${error.message}`, BookmakerService.name);
                 }
             }));
+
         } catch (error) {
             this.logger.error(`updateBookmakerWLByActiveMarket failed: ${error.message}`, BookmakerService.name);
         }
