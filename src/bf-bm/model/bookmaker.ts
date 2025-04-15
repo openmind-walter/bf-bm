@@ -4,10 +4,10 @@ import { Competition, EventType, MarketData, RunnerCatalogue } from "./marketCat
 export class BookmakerRunner {
     selectionId: number;
     runnerName: string;
-    backPrice: number;
-    layPrice: number;
-    backVolume: number;
-    layVolume: number;
+    backPrice: number[];
+    layPrice: number[];
+    backVolume: number[];
+    layVolume: number[];
     handicap: number;
     sort: number;
     status: BookmakerRunnerStaus;
@@ -16,11 +16,11 @@ export class BookmakerRunner {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;
-        bookmakerRunner.backPrice = markeRunnerUpdate?.ex?.abp[0] || 0;
-        bookmakerRunner.backVolume = markeRunnerUpdate?.ex?.abs[0] || 0;
+        bookmakerRunner.backPrice = markeRunnerUpdate?.ex?.abp || [];
+        bookmakerRunner.backVolume = markeRunnerUpdate?.ex?.abs || [];
         if ((["1", "2", "4"].includes(eventTypeId))) {
-            bookmakerRunner.layPrice = markeRunnerUpdate?.ex?.alp[0] || 0;
-            bookmakerRunner.layVolume = markeRunnerUpdate?.ex?.als[0] || 0;
+            bookmakerRunner.layPrice = markeRunnerUpdate?.ex?.alp || [];
+            bookmakerRunner.layVolume = markeRunnerUpdate?.ex?.als || [];
         }
         bookmakerRunner.handicap = 0;
         bookmakerRunner.sort = marketRunner.sortPriority;

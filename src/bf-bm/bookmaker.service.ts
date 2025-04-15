@@ -211,22 +211,22 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                             changed = true;
                         }
                     }
-                    if (updateRunner.ex?.abp?.[0] != null && runner.backPrice != updateRunner.ex.abp[0]) {
-                        runner.backPrice = updateRunner.ex.abp[0];
+                    if (updateRunner.ex?.abp?.length) {
+                        runner.backPrice = updateRunner.ex.abp;
                         changed = true;
                     }
-                    if (updateRunner.ex?.abs?.[0] != null && runner.backVolume != updateRunner.ex.abs[0]) {
-                        runner.backVolume = updateRunner.ex.abs[0];
+                    if (updateRunner.ex?.abs?.length) {
+                        runner.backVolume = updateRunner.ex.abs;
                         changed = true;
                     }
 
                     if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
-                        if (updateRunner.ex.alp?.[0] != null && runner.layPrice != updateRunner.ex.alp[0]) {
-                            runner.layPrice = updateRunner.ex.alp[0];
+                        if (updateRunner.ex.alp?.length) {
+                            runner.layPrice = updateRunner.ex.alp;
                             changed = true;
                         }
-                        if (updateRunner.ex.als?.[0] != null && runner.layVolume != updateRunner.ex.als[0]) {
-                            runner.layVolume = updateRunner.ex.als[0];
+                        if (updateRunner.ex.als?.length) {
+                            runner.layVolume = updateRunner.ex.als;
                             changed = true;
                         }
                     }
