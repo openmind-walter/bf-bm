@@ -100,7 +100,14 @@ export class BetfairMarketService {
             const url = `${this.configService.get(this.bf_rest_url)}/bf/list-market-book`;
             const params = { marketIds, bestPricesDepth: 1 };
             const response = await this.axiosInstance.get(url, { params });
-            return response.data?.data as MarketBook[];
+            const marketBooks = response.data?.data as MarketBook[];
+            if (!marketBooks || marketBooks?.length == 0) {
+                this.logger.info(
+                    `get list market book:  not found for marketIds ${marketIds} `,
+                    BetfairMarketService.name,
+                );
+            }
+            return marketBooks;
         } catch (error) {
             this.logger.error(
                 `get list market book: ${error}`,
