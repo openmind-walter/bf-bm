@@ -16,6 +16,8 @@ enum SettlementResult {
 
 @Injectable()
 export class SettlementService implements OnModuleInit {
+
+    private isSettling = false;
     constructor(
         private logger: LoggerService,
         private configService: ConfigService,
@@ -23,11 +25,16 @@ export class SettlementService implements OnModuleInit {
     ) { }
 
     onModuleInit() {
+        this.settlePendingBet();
         setInterval(async () => {
+            if (this.isSettling) return;
+            this.isSettling = true;
             try {
                 await this.settlePendingBet();
             } catch (error) {
                 this.logger.error(`Error settling pending bets: ${error.message}`, SettlementService.name);
+            } finally {
+                this.isSettling = false;
             }
         }, 120000);
     }
@@ -39,13 +46,14 @@ export class SettlementService implements OnModuleInit {
         const pendingBets = await this.getPendingBets();
         if (!pendingBets?.length) return;
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
+        console.log(' market to  settle uniqueMarketIds',uniqueMarketIds)
         const marketIdChunks = chunkArray(uniqueMarketIds, 5);
         let marketBooks: MarketBook[] = [];
-        
+
         for (const chunk of marketIdChunks) {
             const books = await this.betfairMarketService.getListOfMarketBook(chunk.join(','));
             marketBooks = marketBooks.concat(books);
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            await new Promise(resolve => setTimeout(resolve, 500));
         }
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
