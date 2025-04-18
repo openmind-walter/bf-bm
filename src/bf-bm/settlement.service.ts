@@ -46,7 +46,7 @@ export class SettlementService implements OnModuleInit {
         const pendingBets = await this.getPendingBets();
         if (!pendingBets?.length) return;
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
-        console.log(' market to  settle uniqueMarketIds',uniqueMarketIds)
+
         const marketIdChunks = chunkArray(uniqueMarketIds, 5);
         let marketBooks: MarketBook[] = [];
 
@@ -58,25 +58,38 @@ export class SettlementService implements OnModuleInit {
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
 
+       
+
         const updatedMarketBooks = closedMarketBooks.map(mb => ({
             ...mb,
             marketId: mb.marketId.replace('1.', '2.'),
         }));
+        this.logger.info(
+            `Markets to settle: ${updatedMarketBooks.map(m => m.marketId).join(', ')}, ` +
+            `Total pending bets: ${pendingBets.length}, ` +
+            `Pending markets: ${uniqueMarketIds.join(', ')}`,
+            SettlementService.name
+        );
         for (const marketBook of updatedMarketBooks) {
-            marketBook.runners.forEach(async (runner) => {
+            for (const runner of marketBook.runners) {
                 const { selectionId, status } = runner;
-
+        
                 const matchedBets = pendingBets.filter(
-                    bet => bet.MARKET_ID == marketBook.marketId && bet.SELECTION_ID == selectionId
+                    bet => bet.MARKET_ID == marketBook.marketId && bet.SELECTION_ID === selectionId
                 );
-
-                if (matchedBets.length == 0) return;
-
-                for (const bet of matchedBets) {
-                    await this.settleBetBasedOnRunnerStatus(bet, status);
+        
+                if (matchedBets.length == 0) continue;
+        
+                const batchSize = 100;
+                for (let i = 0; i < matchedBets.length; i += batchSize) {
+                    const batch = matchedBets.slice(i, i + batchSize);
+                    await Promise.all(
+                        batch.map(bet => this.settleBetBasedOnRunnerStatus(bet, status))
+                    );
                 }
-            });
+            }
         }
+        
     }
 
 
