@@ -199,7 +199,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 }
 
                 bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
-                let changed = false;
                 for (const runner of bookmaker.runners) {
                     const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                     if (!updateRunner?.ex) continue;
@@ -208,35 +207,22 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         const newStatus = getMarketRunnerUpdateStatus(updateRunner.st);
                         if (runner.status !== newStatus) {
                             runner.status = newStatus;
-                            changed = true;
+                  
                         }
-                    }
-                    if (updateRunner.ex?.abp?.length) {
+                    }         
                         runner.backPrice = updateRunner.ex.abp;
-                        changed = true;
-                    }
-                    if (updateRunner.ex?.abs?.length) {
-                        runner.backVolume = updateRunner.ex.abs;
-                        changed = true;
-                    }
+                        runner.backVolume = updateRunner.ex.abs;      
 
-                    if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
-                        if (updateRunner.ex.alp?.length) {
-                            runner.layPrice = updateRunner.ex.alp;
-                            changed = true;
-                        }
-                        if (updateRunner.ex.als?.length) {
-                            runner.layVolume = updateRunner.ex.als;
-                            changed = true;
-                        }
+                    if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {           
+                            runner.layPrice = updateRunner.ex.alp;             
+                            runner.layVolume = updateRunner.ex.als;                
                     }
                 }
 
-                if (changed) {
                     const bookmakerUpdate = JSON.stringify(bookmaker);
                     pipeline.hset(hashKey, field, bookmakerUpdate);
                     publishList.push({ wl, bookmaker });
-                }
+                
             }
 
             await this.cacheService.executePipeline(pipeline);
