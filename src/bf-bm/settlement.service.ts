@@ -5,8 +5,10 @@ import { PendingBet } from './model/penndigBet';
 import axios from 'axios';
 import { BettingType, SIDE } from 'src/common/model';
 import { BetfairMarketService } from './betfair.market.service';
-import { MarketBook, MarketStatus, RunnerStatus } from './model/marketBook';
+import { MarketBook, MarketbookRunner, MarketStatus, RunnerStatus } from './model/marketBook';
 import { chunkArray } from 'src/common/utlities';
+import { EventResult } from './model/eventResult';
+import { BookmakerRunnerStaus } from './model/bookmaker';
 
 enum SettlementResult {
     'WON' = "WON",
@@ -58,7 +60,7 @@ export class SettlementService implements OnModuleInit {
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
 
-       
+
 
         const updatedMarketBooks = closedMarketBooks.map(mb => ({
             ...mb,
@@ -72,41 +74,37 @@ export class SettlementService implements OnModuleInit {
         );
         for (const marketBook of updatedMarketBooks) {
             for (const runner of marketBook.runners) {
-                const { selectionId, status } = runner;
-        
+
                 const matchedBets = pendingBets.filter(
-                    bet => bet.MARKET_ID == marketBook.marketId && bet.SELECTION_ID === selectionId
+                    bet => bet.MARKET_ID == marketBook.marketId
                 );
-        
                 if (matchedBets.length == 0) continue;
-        
+                const outcome = marketBook.runners.find(r => r.status == RunnerStatus.WINNER)?.selectionId || -1;
                 const batchSize = 100;
                 for (let i = 0; i < matchedBets.length; i += batchSize) {
                     const batch = matchedBets.slice(i, i + batchSize);
                     await Promise.all(
-                        batch.map(bet => this.settleBetBasedOnRunnerStatus(bet, status))
+                        batch.map(bet => this.settleBetBasedOnOutcome(bet, outcome, marketBook))
                     );
                 }
             }
         }
-        
+
     }
 
 
-    private async settleBetBasedOnRunnerStatus(bet: PendingBet, status: RunnerStatus): Promise<void> {
-        const { BF_BET_ID, ID, EVENT_ID, MARKET_ID, SELECTION_ID } = bet;
+    private async settleBetBasedOnOutcome(bet: PendingBet, outcome: number, marketBook: MarketBook): Promise<void> {
+        const { ID, EVENT_ID, MARKET_ID, SELECTION_ID } = bet;
         let result: SettlementResult | null = null;
         let action = "settlement";
-        if (status == RunnerStatus.WINNER) {
+        if (outcome == SELECTION_ID) {
             result = bet.SIDE == SIDE.BACK ? SettlementResult.WON : SettlementResult.LOST;
-            await this.betSettlement(BF_BET_ID, result);
-        } else if (status == RunnerStatus.LOSER) {
+        } else if (outcome != SELECTION_ID) {
             result = bet.SIDE == SIDE.BACK ? SettlementResult.LOST : SettlementResult.WON;
-            await this.betSettlement(BF_BET_ID, result);
-        } else if (status == RunnerStatus.REMOVED_VACANT || status == RunnerStatus.REMOVED) {
-            await this.betVoided(ID);
+        } else if (outcome == -1) {
             action = "voided";
         }
+        await this.saveSettlementResult(bet.EVENT_ID, bet.MARKET_ID, bet.SELECTION_ID, bet.PROVIDER_ID, marketBook, outcome, BettingType.BOOKMAKER);
         this.logger.info(
             `Bet ${action}: ID=${ID}, Side=${bet.SIDE}, Market ID=${MARKET_ID}, Event=${EVENT_ID}, Selection=${SELECTION_ID}${result ? `, Result=${result}` : ''}`,
             SettlementService.name
@@ -117,7 +115,7 @@ export class SettlementService implements OnModuleInit {
     private async getPendingBets() {
         try {
             const serviceId = this.configService.get<string>('serviceId');
-            const URL = `${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/by_betting_service/${BettingType.BOOKMAKER}/${serviceId}`
+            const URL = `${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/betting_service/${BettingType.BOOKMAKER}/${serviceId}`
             const response = (await axios.get(URL))?.data;
             if (response?.status == "error") {
                 this.logger.error(`Error fetching SB pending bets: ${response?.status}`, SettlementService.name);
@@ -132,31 +130,19 @@ export class SettlementService implements OnModuleInit {
     }
 
 
-    private async betSettlement(BF_BET_ID, RESULT: SettlementResult) {
+
+    async saveSettlementResult(EVENT_ID: string, MARKET_ID: string, SELECTION_ID: number, PROVIDER_ID, RESULT: any, OUTCOME, BETTING_TYPE) {
+
         try {
-            const respose = (await axios.post(`${this.configService.get("API_SERVER_URL")}/v1/api/sb_placebet/status/update_settled`, { BF_BET_ID, RESULT }))?.data;
-            if (!respose?.result || respose?.status == "error") {
-                this.logger.error(`Error on  bet settlement: ${respose?.status}`, SettlementService.name);
+            const closed_time = new Date().toISOString();
+            const eventResult = new EventResult(EVENT_ID, MARKET_ID, SELECTION_ID, PROVIDER_ID, 'SB', closed_time, RESULT, OUTCOME, BETTING_TYPE)
+            const url = `${process.env.API_SERVER_URL}/v1/api/events_result`;
+            const response = await axios.post(url, eventResult)
+            if (response?.data.status != 'ok') {
+                this.logger.error(`Error on  saveSettlementResult: ${response?.data} ,${JSON.stringify(eventResult)}`, SettlementService.name);
             }
         } catch (error) {
-            this.logger.error(`Error on  bet settlement bf bet id ${BF_BET_ID} ${error?.message}`, SettlementService.name);
-        }
-    }
-
-
-    private async betVoided(ID) {
-        try {
-            const respose = (await axios.post(`${process.env.API_SERVER_URL}/v1/api/sb_placebet/status`,
-                { ID, STATUS: 'VOIDED' }))?.data;
-
-            if (!respose?.result || respose?.status == "error") {
-                this.logger.error(`Error on  bet settlement: ${respose?.status}`, SettlementService.name);
-            }
-            else
-                this.logger.info(`update place bet to Voided , place bet id: ${ID} response `, SettlementService.name);
-
-        } catch (error) {
-            this.logger.error(`Error on bet voided : ${error.message}`, SettlementService.name);
+            this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
         }
 
     }
