@@ -1,4 +1,3 @@
-
 import { AuthService } from './auth.service';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LoggerService } from 'src/common/logger.service';
@@ -21,6 +20,7 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     private marketUpdate$ = new BehaviorSubject<MarketUpdate>(null);
     private isFeedInitialized: Promise<void>;
     private axiosInstance: AxiosInstance;
+    private subscribedTopics: Set<string> = new Set(); // Store subscribed topics
 
 
 
@@ -112,18 +112,28 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
 
         // Send periodic keep-alive messages (Ping)
         setInterval(() => this.sendPing(), 10000);
+
+        // Re-subscribe to previously subscribed topics
+        this.resubscribeToTopics();
+    }
+
+    private resubscribeToTopics() {
+        if (this.subscribedTopics.size > 0) {
+            this.logger.info("🔄 Re-subscribing to previous feed topics...", FeedService.name);
+            this.subscribeToFeed(Array.from(this.subscribedTopics));
+        }
     }
 
     private handleReconnect() {
 
-    
+
 
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             this.logger.info("⏳ Maximum reconnect attempts reached. Not retrying. Exiting ...", FeedService.name);
             process.exit(1);
         }
 
-     
+
         this.reconnectAttempts++;
         this.logger.info(`🔄 Reconnecting... Attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`, FeedService.name);
 
@@ -152,8 +162,13 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     }
 
     subscribeToFeed(topics: string[]) {
+        if (!topics || topics.length === 0) {
+            this.logger.info(" No topics provided for feed subscription", FeedService.name);
+            return;
+        }
         if (this.webSocket$) {
             this.webSocket$.next({ topics });
+            this.subscribedTopics = new Set(topics); // Update the subscribed topics   
         } else {
             this.logger.info("⚠️ Cannot subscribe, WebSocket connection is not established.", FeedService.name);
         }
