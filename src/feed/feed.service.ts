@@ -18,7 +18,6 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     private reconnectAttempts = 0;
     private readonly maxReconnectAttempts = 5;
     private readonly reconnectInterval = 5000;
-    private isReconnecting = false;
     private marketUpdate$ = new BehaviorSubject<MarketUpdate>(null);
     private isFeedInitialized: Promise<void>;
     private axiosInstance: AxiosInstance;
@@ -74,7 +73,6 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
                 next: () => {
                     this.logger.info("🟢 WebSocket connection established", FeedService.name);
                     this.reconnectAttempts = 0;
-                    this.isReconnecting = false;
                 },
             },
             closeObserver: {
@@ -118,14 +116,14 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
 
     private handleReconnect() {
 
-        if (this.isReconnecting) return;
     
+
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
             this.logger.info("⏳ Maximum reconnect attempts reached. Not retrying. Exiting ...", FeedService.name);
             process.exit(1);
         }
 
-        this.isReconnecting = true;
+     
         this.reconnectAttempts++;
         this.logger.info(`🔄 Reconnecting... Attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts}`, FeedService.name);
 
