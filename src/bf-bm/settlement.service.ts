@@ -73,8 +73,6 @@ export class SettlementService implements OnModuleInit {
             SettlementService.name
         );
         for (const marketBook of updatedMarketBooks) {
-            for (const runner of marketBook.runners) {
-
                 const matchedBets = pendingBets.filter(
                     bet => bet.MARKET_ID == marketBook.marketId
                 );
@@ -87,7 +85,7 @@ export class SettlementService implements OnModuleInit {
                         batch.map(bet => this.settleBetBasedOnOutcome(bet, outcome, marketBook))
                     );
                 }
-            }
+            
         }
 
     }

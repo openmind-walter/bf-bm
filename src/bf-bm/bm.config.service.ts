@@ -4,7 +4,7 @@ import axios from 'axios';
 import { ConfigService } from '@nestjs/config';
 import { WhiteLabel } from './model/whiteLabel';
 import { Client } from 'pg';
-import { Subject } from 'rxjs';
+import { Subject } from 'rxjs'
 import { BmFancyConfig, BookmakerFancyConfig, BookmakerFancyConfigUpdate, ConfigType } from './model/bmConfig';
 
 
@@ -42,7 +42,7 @@ export class BMConfigService implements OnModuleInit {
                 if (msg.channel == 'wl_changes') {
                     const payloadObject = JSON.parse(msg?.payload) as WhiteLabel;
 
-                    this.logger.info(" on DB white label update", BMConfigService.name)
+                    this.logger.info(` on DB white label update  ${JSON.stringify(payloadObject)}`, BMConfigService.name)
                     this.checkWhiteLabelUpdate(payloadObject);
                 }
 
@@ -69,16 +69,16 @@ export class BMConfigService implements OnModuleInit {
             const response = await axios.get(`${this.configService.get('API_SERVER_URL')}/v1/api/white_label/active`);
             const activeWhiteLabelsUpdate = response?.data?.result?.length ? response?.data?.result as WhiteLabel[] : [];
             // this.checkWhiteLabelUpdate(this.activeWhiteLabels, activeWhiteLabelsUpdate)
-            this.activeWhiteLabels = activeWhiteLabelsUpdate.filter(wl => wl.ENABLE_AUTO_BOOKMAKER);
+            this.activeWhiteLabels = activeWhiteLabelsUpdate;
             this.logger.info(`active White label updated:  ${JSON.stringify(this.activeWhiteLabels)}`, BMConfigService.name)
 
         } catch (error) {
             this.logger.error(`Error fetching active white labels: ${error.message}`, BMConfigService.name);
         }
     }
-    async getActiveWhiteLabelsId(): Promise<number[]> {
+    async getActiveWhiteLabelsId(filterActive?:boolean): Promise<WhiteLabel[]> {
         await this.isWLConfigInitialized;
-        return this.activeWhiteLabels?.map(wl => wl.ID);
+        return  filterActive?this.activeWhiteLabels.filter(wl => wl.ENABLE_AUTO_BOOKMAKER):this.activeWhiteLabels;
     }
 
     async getbookmakerFancyConfig() {

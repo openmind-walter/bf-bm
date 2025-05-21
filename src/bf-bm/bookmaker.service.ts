@@ -4,7 +4,7 @@ import { CacheService } from 'src/cache/cache.service';
 import { LoggerService } from 'src/common/logger.service';
 import { BetfairMarketService } from './betfair.market.service';
 import { MarketData } from './model/marketCatalogue';
-import { Bookmaker, getMarketRunnerUpdateStatus, getMarketUpdateStatus } from './model/bookmaker';
+import { Bookmaker, BookmakerStaus, getMarketRunnerUpdateStatus, getMarketUpdateStatus } from './model/bookmaker';
 import { CachedKeys } from 'src/common/cachedKeys';
 import { FeedService } from 'src/feed/feed.service';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
@@ -90,7 +90,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabel?: WhiteLabel) {
         try {
-            const wls = newWhiteLabel ? [newWhiteLabel.ID] : await this.wlBmConfigService.getActiveWhiteLabelsId();
+            if (newWhiteLabel) console.log("new wl", JSON.stringify(newWhiteLabel));
+            const wls = newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
             if (!bmConfigs || bmConfigs?.length == 0) {
                 this.logger.error("boomaker fancy min max config not found", BookmakerService.name);
@@ -103,22 +104,28 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const pipeline = this.cacheService.pipeline(client);
 
             wls.forEach(wl => {
-                bookmakers.forEach(bookmaker => {
-                    const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl) ?? bmConfigs.find(c => !c?.whiteLabelId)
+                bookmakers.forEach(async (bookmaker) => {
+                    const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl.ID) ?? bmConfigs.find(c => !c?.whiteLabelId)
                     bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
                     bookmaker.maxBet = bmConfig?.maxBetSize! > 0 ? bmConfig.maxBetSize : undefined;
 
                     if (!bookmaker.minBet) delete bookmaker.minBet;
                     if (!bookmaker.maxBet) delete bookmaker.maxBet;
-                    const serviceId = `${wl}-${bookmaker.serviceId}`;
-                    const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
+                    const serviceId = `${wl.ID}-${bookmaker.serviceId}`;
+                    const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl.ID, bookmaker.serviceId, bookmaker.providerId);
                     const field = CachedKeys.getBookMakerHashField(bookmaker.eventId, serviceId, bookmaker.providerId);
-                    const bookmakerData = {
+                    let bookmakerData = {
                         ...bookmaker,
                         serviceId,
                         topic,
-                        isVeiled: newWhiteLabel?.ENABLE_AUTO_BOOKMAKER == false ? 1 : 0
+                        isVeiled: wl?.ENABLE_AUTO_BOOKMAKER == false ? 1 : 0
                     };
+
+                    const bm = await this.cacheService.hGet(client, hashKey, field);
+                    if (!bm && bookmakerData.isVeiled == 1) return;
+                    else if (bm && bookmakerData.isVeiled == 1) {
+                        bookmakerData = { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
+                    }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     pipeline.hset(hashKey, field, bookmakerDataString);
                     this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
@@ -172,7 +179,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
     private async handleMarketUpdate(marketUpdate: MarketUpdate) {
         try {
-            const wls = await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const wls = await this.wlBmConfigService.getActiveWhiteLabelsId(true);
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
             const redisPubClientFE = this.configService.get('redisPubClientFE');
@@ -182,9 +189,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
             const bookmakerDataList = await Promise.allSettled(
                 wls.map(wl => {
-                    const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
+                    const field = CachedKeys.getBookMakerHashField(eventId, `${wl.ID}-${serviceId}`, "0");
                     return this.cacheService.hGet(client, hashKey, field)
-                        .then(data => ({ wl, field, data }))
+                        .then(data => ({ wl: wl.ID, field, data }))
                 })
             );
 
