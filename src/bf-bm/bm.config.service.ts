@@ -107,6 +107,8 @@ export class BMConfigService implements OnModuleInit {
 
         if (!newWhiteLabel.status && existingIndex !== -1)
             this.activeWhiteLabels.splice(existingIndex, 1);
+
+        console.log("new  update",JSON.stringify(newBM))
         this.newWhiteLabels$.next(newBM);
 
     }
