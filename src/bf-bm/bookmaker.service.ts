@@ -104,7 +104,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const pipeline = this.cacheService.pipeline(client);
 
             wls.forEach(wl => {
-                if( wl?.ENABLE_AUTO_BOOKMAKER ) console.log("disabled  bookmaker",wl.DOMAIN_NAME,wl.ID)
+                if (!wl?.ENABLE_AUTO_BOOKMAKER) console.log("disabled  bookmaker", wl.DOMAIN_NAME, wl.ID)
                 bookmakers.forEach(async (bookmaker) => {
                     const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl.ID) ?? bmConfigs.find(c => !c?.whiteLabelId)
                     bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
@@ -123,8 +123,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     };
 
                     const bm = await this.cacheService.hGet(client, hashKey, field);
-                    if (!bm && bookmakerData.isVeiled == 1){
-                        console.log("quit  update",client, hashKey, field,bm);
+                    if (!bm && bookmakerData.isVeiled == 1) {
+                        console.log("quit  update", client, hashKey, field, bm);
                         return
                     }
                     else if (bm && bookmakerData.isVeiled == 0) {
@@ -264,20 +264,20 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
- private subscribeNewWhiteLabelUpdate() {
-  this.wlBmConfigService.getNewWhiteLabelUpdate()
-    .pipe(
-      tap(newWhiteLabel => {
-        console.log('Received new white label update:', newWhiteLabel);
-      }),
-      switchMap(newWhiteLabel => this.updateBFBookmakers(newWhiteLabel)),
-      catchError(err => {
-        console.error('WhiteLabel update error:', err);
-        return of(null); // or EMPTY if you want to ignore the error
-      })
-    )
-    .subscribe();
-}
+    private subscribeNewWhiteLabelUpdate() {
+        this.wlBmConfigService.getNewWhiteLabelUpdate()
+            .pipe(
+                tap(newWhiteLabel => {
+                    console.log('Received new white label update:', newWhiteLabel);
+                }),
+                switchMap(newWhiteLabel => this.updateBFBookmakers(newWhiteLabel)),
+                catchError(err => {
+                    console.error('WhiteLabel update error:', err);
+                    return of(null); // or EMPTY if you want to ignore the error
+                })
+            )
+            .subscribe();
+    }
 
     private subscribeBmConifgUpdate() {
         this.wlBmConfigService.getBmConfigUpdate()
@@ -371,7 +371,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.destroy$.complete();
     }
 
-    
+
 
 }
 
