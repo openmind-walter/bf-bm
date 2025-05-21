@@ -108,9 +108,22 @@ export class BMConfigService implements OnModuleInit {
         if (!newWhiteLabel.status && existingIndex !== -1)
             this.activeWhiteLabels.splice(existingIndex, 1);
 
-        console.log("new  update",JSON.stringify(newBM))
-        this.newWhiteLabels$.next(newBM);
+        if (newWhiteLabel.enable_auto_bookmaker) {
+            if (existingIndex !== -1) {
+                // Replace the existing item
+                this.activeWhiteLabels[existingIndex] = newBM;
+            } else {
+                // Add newWhiteLabel if not already present
+                this.activeWhiteLabels.push(newBM);
+            }
+        } else {
+            // Remove if found and ENABLE_AUTO_BOOKMAKER is false
+            if (existingIndex !== -1) {
+                this.activeWhiteLabels.splice(existingIndex, 1);
+            }
+        }
 
+        this.newWhiteLabels$.next(newBM);
     }
     getNewWhiteLabelUpdate() {
         return this.newWhiteLabels$.asObservable();
