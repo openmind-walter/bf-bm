@@ -102,14 +102,14 @@ export class BMConfigService implements OnModuleInit {
             ENABLE_AUTO_BOOKMAKER: !newWhiteLabel.status ? false : newWhiteLabel.enable_auto_bookmaker
         };
         const existingIndex = this.activeWhiteLabels.findIndex(
-            (wl) => wl.ID === newWhiteLabel.id
+            (wl) => wl.ID == newWhiteLabel.id
         );
 
         if (!newWhiteLabel.status && existingIndex !== -1)
             this.activeWhiteLabels.splice(existingIndex, 1);
 
         if (newWhiteLabel.enable_auto_bookmaker) {
-            if (existingIndex !== -1) {
+            if (existingIndex != -1) {
                 // Replace the existing item
                 this.activeWhiteLabels[existingIndex] = newBM;
             } else {
@@ -118,7 +118,7 @@ export class BMConfigService implements OnModuleInit {
             }
         } else {
             // Remove if found and ENABLE_AUTO_BOOKMAKER is false
-            if (existingIndex !== -1) {
+            if (existingIndex != -1) {
                 this.activeWhiteLabels.splice(existingIndex, 1);
             }
         }
