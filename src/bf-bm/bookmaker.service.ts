@@ -124,7 +124,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                     const bm = await this.cacheService.hGet(client, hashKey, field);
                     if (!bm && bookmakerData.isVeiled == 1){
-                        console.log("quit  update");
+                        console.log("quit  update",client, hashKey, field,bm);
                         return
                     }
                     else if (bm && bookmakerData.isVeiled == 0) {
