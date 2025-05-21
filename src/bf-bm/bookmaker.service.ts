@@ -101,7 +101,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
             const redisPubClientFE = this.configService.get('redisPubClientFE');
-            // const pipeline = this.cacheService.pipeline(client);
+            const pipeline = this.cacheService.pipeline(client);
 
             wls.forEach(wl => {
                 if (!wl?.ENABLE_AUTO_BOOKMAKER) console.log("disabled  bookmaker", wl.DOMAIN_NAME, wl.ID)
@@ -129,14 +129,14 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         console.log('suspendBM', bookmakerData.status, bookmakerData.isVeiled,   serviceId)
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
-                    // pipeline.hset(hashKey, field, bookmakerDataString);
+                     pipeline.publish( topic, bookmakerDataString);
                     this.cacheService.hset(redisPubClientFE, hashKey, field, bookmakerDataString)
-                    this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
-                        this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
-                    );
+                    // this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
+                    //     this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
+                    // );
                 });
             });
-            // await this.cacheService.executePipeline(pipeline);
+             await this.cacheService.executePipeline(pipeline);
         } catch (error) {
             this.logger.error(`cacheBookmakersByWhiteLabel: ${error.message}`, BookmakerService.name);
         }
