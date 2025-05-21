@@ -12,6 +12,7 @@ import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
 import { takeUntil, filter, switchMap, timeout } from 'rxjs/operators';
 import { BmFancyConfig } from './model/bmConfig';
+import { WhiteLabel } from './model/whiteLabel';
 
 
 @Injectable()
@@ -42,7 +43,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    async updateBFBookmakers(newWhiteLabels?: number[]) {
+    async updateBFBookmakers(newWhiteLabel?: WhiteLabel) {
         try {
             const eventTypeIds = this.configService.get<string[]>("eventTypeIds");
             const bookmakerList: Bookmaker[] = [];
@@ -72,7 +73,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
-                        await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabels);
+                        await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabel);
                         bookmakerList.push(...bookmakers);
                     } catch (error) {
                         this.logger.error(`Error processing bookmakers for eventTypeId ${eventTypeId}: ${error.message}`, BookmakerService.name);
@@ -87,9 +88,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
 
 
-    private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabels?: number[]) {
+    private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabel?: WhiteLabel) {
         try {
-            const wls = newWhiteLabels ? newWhiteLabels : await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const wls = newWhiteLabel ? [newWhiteLabel.ID] : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
             if (!bmConfigs || bmConfigs?.length == 0) {
                 this.logger.error("boomaker fancy min max config not found", BookmakerService.name);
@@ -112,7 +113,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     const serviceId = `${wl}-${bookmaker.serviceId}`;
                     const topic = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, bookmaker.serviceId, bookmaker.providerId);
                     const field = CachedKeys.getBookMakerHashField(bookmaker.eventId, serviceId, bookmaker.providerId);
-                    const bookmakerData = { ...bookmaker, serviceId, topic };
+                    const bookmakerData = {
+                        ...bookmaker,
+                        serviceId,
+                        topic,
+                        isVeiled: newWhiteLabel?.ENABLE_AUTO_BOOKMAKER == false ? 1 : 0
+                    };
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     pipeline.hset(hashKey, field, bookmakerDataString);
                     this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
@@ -207,22 +213,22 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         const newStatus = getMarketRunnerUpdateStatus(updateRunner.st);
                         if (runner.status !== newStatus) {
                             runner.status = newStatus;
-                  
-                        }
-                    }         
-                        runner.backPrice = updateRunner.ex.abp;
-                        runner.backVolume = updateRunner.ex.abs;      
 
-                    if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {           
-                            runner.layPrice = updateRunner.ex.alp;             
-                            runner.layVolume = updateRunner.ex.als;                
+                        }
+                    }
+                    runner.backPrice = updateRunner.ex.abp;
+                    runner.backVolume = updateRunner.ex.abs;
+
+                    if (["1", "2", "4"].includes(bookmaker.eventType?.id)) {
+                        runner.layPrice = updateRunner.ex.alp;
+                        runner.layVolume = updateRunner.ex.als;
                     }
                 }
 
-                    const bookmakerUpdate = JSON.stringify(bookmaker);
-                    pipeline.hset(hashKey, field, bookmakerUpdate);
-                    publishList.push({ wl, bookmaker });
-                
+                const bookmakerUpdate = JSON.stringify(bookmaker);
+                pipeline.hset(hashKey, field, bookmakerUpdate);
+                publishList.push({ wl, bookmaker });
+
             }
 
             await this.cacheService.executePipeline(pipeline);
@@ -250,8 +256,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     private subscribeNewWhiteLabelUpdate() {
         this.wlBmConfigService.getNewWhiteLabelUpdate()
             .pipe(
-                filter(newWhiteLabels => newWhiteLabels.length > 0),
-                switchMap(newWhiteLabels => this.updateBFBookmakers(newWhiteLabels))
+                switchMap(newWhiteLabel => this.updateBFBookmakers(newWhiteLabel))
             )
             .subscribe();
     }
@@ -347,6 +352,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.destroy$.next();
         this.destroy$.complete();
     }
+
+    is
 
 }
 

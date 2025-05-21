@@ -13,7 +13,7 @@ export class BMConfigService implements OnModuleInit {
 
     private activeWhiteLabels: WhiteLabel[] = [];
     private client: Client;
-    private newWhiteLabels$ = new Subject<number[]>();
+    private newWhiteLabels$ = new Subject<WhiteLabel>();
     private bmConfigs$ = new Subject<BmFancyConfig>();
     private isBMConfigInitialized: Promise<void>;
     private isWLConfigInitialized: Promise<void>;
@@ -40,10 +40,10 @@ export class BMConfigService implements OnModuleInit {
             this.client.on('notification', async (msg) => {
 
                 if (msg.channel == 'wl_changes') {
+                    const payloadObject = JSON.parse(msg?.payload) as WhiteLabel;
+
                     this.logger.info(" on DB white label update", BMConfigService.name)
-                    this.fetchActiveWhiteLabels().catch((err) =>
-                        this.logger.error(`Failed to fetch active white labels: ${err.message}`, BMConfigService.name)
-                    );
+                    this.checkWhiteLabelUpdate(payloadObject);
                 }
 
                 if (msg.channel == 'bookmaker_fancy_config_update') {
@@ -68,8 +68,8 @@ export class BMConfigService implements OnModuleInit {
         try {
             const response = await axios.get(`${this.configService.get('API_SERVER_URL')}/v1/api/white_label/active`);
             const activeWhiteLabelsUpdate = response?.data?.result?.length ? response?.data?.result as WhiteLabel[] : [];
-            this.checkWhiteLabelUpdate(this.activeWhiteLabels, activeWhiteLabelsUpdate)
-            this.activeWhiteLabels = activeWhiteLabelsUpdate;
+            // this.checkWhiteLabelUpdate(this.activeWhiteLabels, activeWhiteLabelsUpdate)
+            this.activeWhiteLabels = activeWhiteLabelsUpdate.filter(wl => wl.ENABLE_AUTO_BOOKMAKER);
             this.logger.info(`active White label updated:  ${JSON.stringify(this.activeWhiteLabels)}`, BMConfigService.name)
 
         } catch (error) {
@@ -88,22 +88,35 @@ export class BMConfigService implements OnModuleInit {
             if (response.data?.result?.length > 0) {
                 const configs = response.data?.result as BookmakerFancyConfig[];
                 this.logger.info(`getbookmakerFancyConfig ${JSON.stringify(configs ?? [])} `, BMConfigService.name);
-                this.setBookmakerFancyConfig(configs);
+
                 this.logger.info(`bookmakerFancyConfig min  max value updated ${JSON.stringify(configs ?? [])} `, BMConfigService.name);
             }
         } catch (err) {
             this.logger.error(`getbookmakerFancyConfig: ${err.message}`, BMConfigService.name);
         }
     }
-    private checkWhiteLabelUpdate(oldWhiteLabels: WhiteLabel[], newWhiteLabels: WhiteLabel[]) {
-        if (oldWhiteLabels?.length == 0) return
-        const oldIDs = new Set(oldWhiteLabels.map(wl => wl.ID));
-        const newIDs = newWhiteLabels
-            .filter(wl => !oldIDs.has(wl.ID))
-            .map(wl => wl.ID);
-        if (newIDs.length > 0) {
-            this.newWhiteLabels$.next(newIDs);
+    private checkWhiteLabelUpdate(newWhiteLabel: WhiteLabel) {
+        const existingIndex = this.activeWhiteLabels.findIndex(
+            (wl) => wl.ID === newWhiteLabel.ID
+        );
+
+        if (newWhiteLabel.ENABLE_AUTO_BOOKMAKER) {
+            if (existingIndex !== -1) {
+                // Replace the existing item
+                this.activeWhiteLabels[existingIndex] = newWhiteLabel;
+            } else {
+                // Add newWhiteLabel if not already present
+                this.activeWhiteLabels.push(newWhiteLabel);
+            }
+        } else {
+            // Remove if found and ENABLE_AUTO_BOOKMAKER is false
+            if (existingIndex !== -1) {
+                this.activeWhiteLabels.splice(existingIndex, 1);
+            }
         }
+
+        this.newWhiteLabels$.next(newWhiteLabel);
+
     }
     getNewWhiteLabelUpdate() {
         return this.newWhiteLabels$.asObservable();
@@ -115,7 +128,7 @@ export class BMConfigService implements OnModuleInit {
                 minBetSize: config?.MIN_BET_SIZE !== null && config?.MIN_BET_SIZE !== undefined ? Number(config?.MIN_BET_SIZE) : null,
                 maxBetSize: config?.MAX_BET_SIZE !== null && config?.MAX_BET_SIZE !== undefined ? Number(config?.MAX_BET_SIZE) : null,
                 type: config.TYPE,
-                 whiteLabelId: config?.WHITE_LABEL_ID
+                whiteLabelId: config?.WHITE_LABEL_ID
 
             }
         })

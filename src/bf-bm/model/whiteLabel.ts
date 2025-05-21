@@ -2,8 +2,8 @@
 
 export interface WhiteLabel {
     ID: number,
-    DOMAIN_NAME: string
-
+    DOMAIN_NAME: string;
+    ENABLE_AUTO_BOOKMAKER: boolean
 }
 
 export interface BookmakerWLDto {
