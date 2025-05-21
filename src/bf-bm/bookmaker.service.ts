@@ -90,7 +90,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabel?: WhiteLabel) {
         try {
-            if (newWhiteLabel) console.log("new wl", JSON.stringify(newWhiteLabel));
             const wls = newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
             if (!bmConfigs || bmConfigs?.length == 0) {
@@ -101,10 +100,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const client = this.configService.get('dragonflyClient');
             const hashKey = this.configService.get('sbHashKey');
             const redisPubClientFE = this.configService.get('redisPubClientFE');
-            const pipeline = this.cacheService.pipeline(client);
+            // const pipeline = this.cacheService.pipeline(client);
 
             wls.forEach(wl => {
-                if (!wl?.ENABLE_AUTO_BOOKMAKER) console.log("disabled  bookmaker", wl.DOMAIN_NAME, wl.ID)
                 bookmakers.forEach(async (bookmaker) => {
                     const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl.ID) ?? bmConfigs.find(c => !c?.whiteLabelId)
                     bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
@@ -126,17 +124,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     if (!bm && bookmakerData.isVeiled == 1) return
                     else if (bm && bookmakerData.isVeiled == 1) {
                         bookmakerData = { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
-                        console.log('suspendBM', bookmakerData.status, bookmakerData.isVeiled,   serviceId)
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
-                     pipeline.publish( topic, bookmakerDataString);
+                    // pipeline.hset(hashKey, field, bookmakerDataString);
                     this.cacheService.hset(redisPubClientFE, hashKey, field, bookmakerDataString)
-                    // this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
-                    //     this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
-                    // );
+                    this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
+                        this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
+                    );
                 });
             });
-             await this.cacheService.executePipeline(pipeline);
+            //  await this.cacheService.executePipeline(pipeline);
         } catch (error) {
             this.logger.error(`cacheBookmakersByWhiteLabel: ${error.message}`, BookmakerService.name);
         }
@@ -267,12 +264,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.wlBmConfigService.getNewWhiteLabelUpdate()
             .pipe(
                 tap(newWhiteLabel => {
-                    console.log('Received new white label update:', newWhiteLabel);
+                    // console.log('Received new white label update:', newWhiteLabel);
                 }),
                 switchMap(newWhiteLabel => this.updateBFBookmakers(newWhiteLabel)),
                 catchError(err => {
                     console.error('WhiteLabel update error:', err);
-                    return of(null); // or EMPTY if you want to ignore the error
+                    return of(null); 
                 })
             )
             .subscribe();

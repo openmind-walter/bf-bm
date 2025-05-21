@@ -41,8 +41,7 @@ export class BMConfigService implements OnModuleInit {
 
                 if (msg.channel == 'wl_changes') {
                     const payloadObject = JSON.parse(msg?.payload)?.wl_changes as WhiteLabelUpdate;
-
-                    this.logger.info(` on DB white label update  ${JSON.stringify(payloadObject)}`, BMConfigService.name)
+                    this.logger.info(`on DB white label update  ${JSON.stringify(payloadObject)}`, BMConfigService.name)
                     this.checkWhiteLabelUpdate(payloadObject);
                 }
 
