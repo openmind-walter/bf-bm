@@ -88,7 +88,7 @@ export class BMConfigService implements OnModuleInit {
             if (response.data?.result?.length > 0) {
                 const configs = response.data?.result as BookmakerFancyConfig[];
                 this.logger.info(`getbookmakerFancyConfig ${JSON.stringify(configs ?? [])} `, BMConfigService.name);
-
+                this.setBookmakerFancyConfig(configs);
                 this.logger.info(`bookmakerFancyConfig min  max value updated ${JSON.stringify(configs ?? [])} `, BMConfigService.name);
             }
         } catch (err) {
