@@ -126,7 +126,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     if (!bm && bookmakerData.isVeiled == 1) return    
                     else if (bm && bookmakerData.isVeiled == 1) {
                        bookmakerData= { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
-                       console.log('suspendBM', bookmakerData.status,bookmakerData.isVeiled,bookmaker.serviceId)
+                       console.log('suspendBM', bookmakerData.status,bookmakerData.isVeiled,bookmakerData.serviceId)
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     pipeline.hset(hashKey, field, bookmakerDataString);
