@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { LoggerService } from 'src/common/logger.service';
 import axios from 'axios';
 import { ConfigService } from '@nestjs/config';
-import { WhiteLabel } from './model/whiteLabel';
+import { WhiteLabel, WhiteLabelUpdate } from './model/whiteLabel';
 import { Client } from 'pg';
 import { Subject } from 'rxjs'
 import { BmFancyConfig, BookmakerFancyConfig, BookmakerFancyConfigUpdate, ConfigType } from './model/bmConfig';
@@ -40,7 +40,7 @@ export class BMConfigService implements OnModuleInit {
             this.client.on('notification', async (msg) => {
 
                 if (msg.channel == 'wl_changes') {
-                    const payloadObject = JSON.parse(msg?.payload) as WhiteLabel;
+                    const payloadObject = JSON.parse(msg?.payload) as WhiteLabelUpdate;
 
                     this.logger.info(` on DB white label update  ${JSON.stringify(payloadObject)}`, BMConfigService.name)
                     this.checkWhiteLabelUpdate(payloadObject);
@@ -76,9 +76,9 @@ export class BMConfigService implements OnModuleInit {
             this.logger.error(`Error fetching active white labels: ${error.message}`, BMConfigService.name);
         }
     }
-    async getActiveWhiteLabelsId(filterActive?:boolean): Promise<WhiteLabel[]> {
+    async getActiveWhiteLabelsId(filterActive?: boolean): Promise<WhiteLabel[]> {
         await this.isWLConfigInitialized;
-        return  filterActive?this.activeWhiteLabels.filter(wl => wl.ENABLE_AUTO_BOOKMAKER):this.activeWhiteLabels;
+        return filterActive ? this.activeWhiteLabels.filter(wl => wl.ENABLE_AUTO_BOOKMAKER) : this.activeWhiteLabels;
     }
 
     async getbookmakerFancyConfig() {
@@ -95,27 +95,19 @@ export class BMConfigService implements OnModuleInit {
             this.logger.error(`getbookmakerFancyConfig: ${err.message}`, BMConfigService.name);
         }
     }
-    private checkWhiteLabelUpdate(newWhiteLabel: WhiteLabel) {
+    private checkWhiteLabelUpdate(newWhiteLabel: WhiteLabelUpdate) {
+
+        const newBM = {
+            ID: newWhiteLabel.id, DOMAIN_NAME: newWhiteLabel.domain_name,
+            ENABLE_AUTO_BOOKMAKER: !newWhiteLabel.status ? false : newWhiteLabel.enable_auto_bookmaker
+        };
         const existingIndex = this.activeWhiteLabels.findIndex(
-            (wl) => wl.ID === newWhiteLabel.ID
+            (wl) => wl.ID === newWhiteLabel.id
         );
 
-        if (newWhiteLabel.ENABLE_AUTO_BOOKMAKER) {
-            if (existingIndex !== -1) {
-                // Replace the existing item
-                this.activeWhiteLabels[existingIndex] = newWhiteLabel;
-            } else {
-                // Add newWhiteLabel if not already present
-                this.activeWhiteLabels.push(newWhiteLabel);
-            }
-        } else {
-            // Remove if found and ENABLE_AUTO_BOOKMAKER is false
-            if (existingIndex !== -1) {
-                this.activeWhiteLabels.splice(existingIndex, 1);
-            }
-        }
-
-        this.newWhiteLabels$.next(newWhiteLabel);
+        if (!newWhiteLabel.status && existingIndex !== -1)
+            this.activeWhiteLabels.splice(existingIndex, 1);
+        this.newWhiteLabels$.next(newBM);
 
     }
     getNewWhiteLabelUpdate() {

@@ -18,6 +18,13 @@ export interface BookmakerWLDto {
     inactive_bookmakers: string[];
 }
 
+export interface WhiteLabelUpdate {
+    id: number,
+    domain_name: string;
+    status:boolean;
+    enable_auto_bookmaker: boolean
+}
+
 
 
 export interface BookmakerWL {

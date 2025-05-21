@@ -123,7 +123,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                     const bm = await this.cacheService.hGet(client, hashKey, field);
                     if (!bm && bookmakerData.isVeiled == 1) return;
-                    else if (bm && bookmakerData.isVeiled == 1) {
+                    else if (bm && bookmakerData.isVeiled == 0) {
                         bookmakerData = { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
