@@ -64,7 +64,7 @@ export class Bookmaker {
     competition?: Competition;
     descriptionPrefix: string;
     runners: BookmakerRunner[];
-    topic?: string
+    topic?: string;
 
     static mapFromMarketCatalogue(marketCatalogue: MarketData, marketUpdate: MarketUpdate, serviceId) {
         let bookmaker = new Bookmaker();

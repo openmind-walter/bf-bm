@@ -12,7 +12,7 @@ import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
 import { takeUntil, filter, switchMap, timeout, tap, catchError } from 'rxjs/operators';
 import { BmFancyConfig } from './model/bmConfig';
-import { WhiteLabel } from './model/whiteLabel';
+import { defulatWhitelLabel, WhiteLabel } from './model/whiteLabel';
 
 
 @Injectable()
@@ -102,7 +102,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const redisPubClientFE = this.configService.get('redisPubClientFE');
             // const pipeline = this.cacheService.pipeline(client);
 
-            wls.forEach(wl => {
+            [defulatWhitelLabel, ...wls].forEach(wl => {
                 bookmakers.forEach(async (bookmaker) => {
                     const bmConfig = bmConfigs.find(c => c?.whiteLabelId == wl.ID) ?? bmConfigs.find(c => !c?.whiteLabelId)
                     bookmaker.minBet = bmConfig?.minBetSize! > 0 ? bmConfig.minBetSize : undefined;
@@ -127,7 +127,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     // pipeline.hset(hashKey, field, bookmakerDataString);
-                    this.cacheService.hset(redisPubClientFE, hashKey, field, bookmakerDataString)
+                    this.cacheService.hset(client, hashKey, field, bookmakerDataString)
                     this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
                         this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
                     );
@@ -188,7 +188,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             const pipeline = this.cacheService.pipeline(client);
 
             const bookmakerDataList = await Promise.allSettled(
-                wls.map(wl => {
+                [defulatWhitelLabel, ...wls].map(wl => {
                     const field = CachedKeys.getBookMakerHashField(eventId, `${wl.ID}-${serviceId}`, "0");
                     return this.cacheService.hGet(client, hashKey, field)
                         .then(data => ({ wl: wl.ID, field, data }))
@@ -269,7 +269,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 switchMap(newWhiteLabel => this.updateBFBookmakers(newWhiteLabel)),
                 catchError(err => {
                     console.error('WhiteLabel update error:', err);
-                    return of(null); 
+                    return of(null);
                 })
             )
             .subscribe();

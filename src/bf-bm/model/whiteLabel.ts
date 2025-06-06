@@ -21,7 +21,7 @@ export interface BookmakerWLDto {
 export interface WhiteLabelUpdate {
     id: number,
     domain_name: string;
-    status:boolean;
+    status: boolean;
     enable_auto_bookmaker: boolean
 }
 
@@ -32,3 +32,9 @@ export interface BookmakerWL {
     ACTIVE_BOOKMAKERS: string;
     INACTIVE_BOOKMAKERS: string
 }
+
+export const defulatWhitelLabel = {
+    ID: 0,
+    DOMAIN_NAME: '',
+    ENABLE_AUTO_BOOKMAKER: true
+} as WhiteLabel
