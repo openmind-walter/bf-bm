@@ -13,6 +13,7 @@ import { of, Subject } from 'rxjs';
 import { takeUntil, filter, switchMap, timeout, tap, catchError } from 'rxjs/operators';
 import { BmFancyConfig } from './model/bmConfig';
 import { defulatWhitelLabel, WhiteLabel } from './model/whiteLabel';
+import { MarketSettlementQueueService } from './market.settlement.queue.service';
 
 
 @Injectable()
@@ -24,7 +25,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         private configService: ConfigService,
         private betfairMarketService: BetfairMarketService,
         private feedService: FeedService,
-        private wlBmConfigService: BMConfigService
+        private wlBmConfigService: BMConfigService,
+        private marketSettlementQueueService: MarketSettlementQueueService
 
     ) { }
 
@@ -45,7 +47,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     async updateBFBookmakers(newWhiteLabel?: WhiteLabel) {
         try {
-            const eventTypeIds = this.configService.get<string[]>("eventTypeIds");
+            const sportId = this.configService.get<string>("SPORT_ID");
+            if (!sportId) {
+                this.logger.error('ENV SPORT_ID not found! Exiting...', BookmakerService.name);
+                process.exit(0);
+            }
+            const eventTypeIds = sportId?.split(',');
             const bookmakerList: Bookmaker[] = [];
 
             const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
@@ -196,7 +203,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             );
 
             const publishList: { wl; bookmaker: Bookmaker }[] = [];
-
+            const status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : null
             for (const result of bookmakerDataList) {
                 if (result.status !== "fulfilled") continue;
 
@@ -211,7 +218,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     continue;
                 }
 
-                bookmaker.status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : bookmaker.status;
+                bookmaker.status = status ? status : bookmaker.status;
                 for (const runner of bookmaker.runners) {
                     const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                     if (!updateRunner?.ex) continue;
@@ -236,6 +243,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 pipeline.hset(hashKey, field, bookmakerUpdate);
                 publishList.push({ wl, bookmaker });
 
+
             }
 
             await this.cacheService.executePipeline(pipeline);
@@ -255,6 +263,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         });
                 }
             });
+
+            if (status == BookmakerStaus.CLOSED)
+                this.marketSettlementQueueService.enqueue(marketUpdate.id.replace('1.','2.'))
         } catch (err) {
             console.error("Error handling market update:", err);
         }
