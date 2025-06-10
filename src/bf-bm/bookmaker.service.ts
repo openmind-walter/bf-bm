@@ -52,7 +52,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.logger.error('ENV SPORT_ID not found! Exiting...', BookmakerService.name);
                 process.exit(0);
             }
-            const eventTypeIds = sportId?.split(',');
+            const eventTypeIds = sportId =='0'? this.configService.get<string[]>("eventTypeIds"): sportId?.split(',');
             const bookmakerList: Bookmaker[] = [];
 
             const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {

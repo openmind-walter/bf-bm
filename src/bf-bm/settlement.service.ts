@@ -106,7 +106,14 @@ export class SettlementService implements OnModuleInit {
     private async getPendingBets(): Promise<PendingBet[]> {
         const pendingBets: PendingBet[] = [];
         try {
-            const sportIds = process.env.SPORT_ID?.split(',') || [];
+
+            const SPORT_ID = process.env.SPORT_ID;
+            const sportId = this.configService.get<string>("SPORT_ID");
+            if (!sportId) {
+                this.logger.error('ENV SPORT_ID not found! Exiting...', SettlementService.name);
+                process.exit(0);
+            }
+            const sportIds = SPORT_ID == '0' ? this.configService.get<string[]>("eventTypeIds") : SPORT_ID?.split(',') || [];
             const serviceId = this.configService.get<string>('serviceId');
 
             for (const sportId of sportIds) {
