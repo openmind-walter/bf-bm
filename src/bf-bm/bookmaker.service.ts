@@ -53,6 +53,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 process.exit(0);
             }
             const eventTypeIds = sportId =='0'? this.configService.get<string[]>("eventTypeIds"): sportId?.split(',');
+            this.logger.info(`Using SPORT_ID(s): ${eventTypeIds.join(', ')}`, BookmakerService.name);
             const bookmakerList: Bookmaker[] = [];
 
             const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
