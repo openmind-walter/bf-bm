@@ -1,14 +1,13 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { LoggerService } from 'src/common/logger.service';
-import { ConfigService } from '@nestjs/config';
 import { PendingBet } from './model/penndigBet';
 import axios from 'axios';
 import { BettingType, SIDE } from 'src/common/model';
 import { BetfairMarketService } from './betfair.market.service';
-import { MarketBook, MarketbookRunner, MarketStatus, RunnerStatus } from './model/marketBook';
+import { MarketBook, MarketStatus, RunnerStatus } from './model/marketBook';
 import { chunkArray } from 'src/common/utlities';
 import { EventResult } from './model/eventResult';
-import { BookmakerRunnerStaus } from './model/bookmaker';
+import { ConfigService } from '@nestjs/config';
 
 enum SettlementResult {
     'WON' = "WON",
@@ -19,33 +18,27 @@ enum SettlementResult {
 @Injectable()
 export class SettlementService implements OnModuleInit {
 
-    private isSettling = false;
+
+
     constructor(
-        private logger: LoggerService,
         private configService: ConfigService,
+        private logger: LoggerService,
         private betfairMarketService: BetfairMarketService
     ) { }
 
-    onModuleInit() {
-        this.settlePendingBet();
-        setInterval(async () => {
-            if (this.isSettling) return;
-            this.isSettling = true;
-            try {
-                await this.settlePendingBet();
-            } catch (error) {
-                this.logger.error(`Error settling pending bets: ${error.message}`, SettlementService.name);
-            } finally {
-                this.isSettling = false;
-            }
-        }, 120000);
+    async onModuleInit() {
+        try {
+            await this.settlePendingBet();
+        } catch (error) {
+            this.logger.error(`Error settling pending bets: ${error.message}`, SettlementService.name);
+        }
     }
 
 
 
 
-    private async settlePendingBet(): Promise<void> {
-        const pendingBets = await this.getPendingBets();
+    private async settlePendingBet(bets?: PendingBet[]): Promise<void> {
+        const pendingBets = bets?.length > 0 ? bets : await this.getPendingBets();
         if (!pendingBets?.length) return;
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
 
@@ -73,19 +66,19 @@ export class SettlementService implements OnModuleInit {
             SettlementService.name
         );
         for (const marketBook of updatedMarketBooks) {
-                const matchedBets = pendingBets.filter(
-                    bet => bet.MARKET_ID == marketBook.marketId
+            const matchedBets = pendingBets.filter(
+                bet => bet.MARKET_ID == marketBook.marketId
+            );
+            if (matchedBets.length == 0) continue;
+            const outcome = marketBook.runners.find(r => r.status == RunnerStatus.WINNER)?.selectionId || -1;
+            const batchSize = 100;
+            for (let i = 0; i < matchedBets.length; i += batchSize) {
+                const batch = matchedBets.slice(i, i + batchSize);
+                await Promise.all(
+                    batch.map(bet => this.settleBetBasedOnOutcome(bet, outcome, marketBook))
                 );
-                if (matchedBets.length == 0) continue;
-                const outcome = marketBook.runners.find(r => r.status == RunnerStatus.WINNER)?.selectionId || -1;
-                const batchSize = 100;
-                for (let i = 0; i < matchedBets.length; i += batchSize) {
-                    const batch = matchedBets.slice(i, i + batchSize);
-                    await Promise.all(
-                        batch.map(bet => this.settleBetBasedOnOutcome(bet, outcome, marketBook))
-                    );
-                }
-            
+            }
+
         }
 
     }
@@ -110,23 +103,58 @@ export class SettlementService implements OnModuleInit {
     }
 
 
-    private async getPendingBets() {
+    private async getPendingBets(): Promise<PendingBet[]> {
+        const pendingBets: PendingBet[] = [];
         try {
+
+            const SPORT_ID = process.env.SPORT_ID;
+            const sportId = this.configService.get<string>("SPORT_ID");
+            if (!sportId) {
+                this.logger.error('ENV SPORT_ID not found! Exiting...', SettlementService.name);
+                process.exit(0);
+            }
+            const sportIds = SPORT_ID == '0' ? this.configService.get<string[]>("eventTypeIds") : SPORT_ID?.split(',') || [];
             const serviceId = this.configService.get<string>('serviceId');
-            const URL = `${process.env.API_SERVER_URL}/v1/api/sb_placebet/pending/betting_service/${BettingType.BOOKMAKER}/${serviceId}`
-            const response = (await axios.get(URL))?.data;
+
+            for (const sportId of sportIds) {
+                const url = `${process.env.API_SERVER_URL}/v1/api/bf_placebet/pending/betting_service_sport/${sportId}/${BettingType.BOOKMAKER}/${serviceId}`;
+
+                try {
+                    const response = (await axios.get(url))?.data;
+                    if (response?.status === 'error') {
+                        this.logger.error(`Error fetching pending bets for sportId=${sportId}: ${response?.message || response?.status}`, SettlementService.name);
+                        continue;
+                    }
+
+                    if (Array.isArray(response?.result)) {
+                        pendingBets.push(...response.result);
+                    }
+                } catch (err) {
+                    this.logger.error(`Failed to fetch bets for sportId=${sportId}: ${err.message}`, SettlementService.name);
+                }
+            }
+        } catch (error) {
+            this.logger.error(`Error processing pending bets: ${error.message}`, SettlementService.name);
+        }
+
+        return pendingBets;
+    }
+
+    private async getPendingBetsByMarkets(marketIds: string[]) {
+        try {
+            if (marketIds.length == 0) return []
+            const URL = `${process.env.API_SERVER_URL}/v1/api/bf_placebet/get_pending_unique_by_market`
+            const response = (await axios.post(URL, { MARKET_IDS: marketIds.join(',') }))?.data;
             if (response?.status == "error") {
                 this.logger.error(`Error fetching SB pending bets: ${response?.status}`, SettlementService.name);
                 return [];
             }
-
             return (response?.result || []) as PendingBet[];
         } catch (error) {
             this.logger.error(`Error get pending Bets from api service ${error.message}`, SettlementService.name);
             return [];
         }
     }
-
 
 
     async saveSettlementResult(EVENT_ID: string, MARKET_ID: string, SELECTION_ID: number, PROVIDER_ID, RESULT: any, OUTCOME, BETTING_TYPE) {
@@ -141,6 +169,17 @@ export class SettlementService implements OnModuleInit {
             }
         } catch (error) {
             this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
+        }
+
+    }
+
+    async settleMarket(marketIds: string[]) {
+        try {
+            const bets = await this.getPendingBetsByMarkets(marketIds);
+            if (bets.length > 0)
+                await this.settlePendingBet(bets)
+        } catch (error) {
+            this.logger.error(`Error on  settle Market: ${error}`, SettlementService.name);
         }
 
     }
