@@ -102,3 +102,6 @@ steps:
           regionName: "eu-west-1"
           imageSource: "imagename"
           sourceImageName: "$(REPOSITORY_NAME)"
+          sourceImageTag: "latest"
+          repositoryName: "$(REPOSITORY_NAME)"
+          pushTag: latest
