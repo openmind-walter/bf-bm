@@ -7,5 +7,6 @@ export default () => ({
   accountUsername: 'demo',
   accountPassword: 'demo',
   redisPubClientFE: 'redisFEclientPub',
-  serviceId:'BF001'
+  redisSubClientFE:'redisSubClientFE',
+  serviceId:'BF001' 
 });

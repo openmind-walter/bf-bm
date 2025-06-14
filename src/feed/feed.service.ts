@@ -24,7 +24,9 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    constructor(private authService: AuthService, private logger: LoggerService, private configService: ConfigService) {
+    constructor(
+        private authService: AuthService,
+        private logger: LoggerService, private configService: ConfigService) {
         this.axiosInstance = axios.create({
             httpAgent: new http.Agent({
                 keepAlive: true,
@@ -42,7 +44,7 @@ export class FeedService implements OnModuleInit, OnModuleDestroy {
     private async initializeFeed() {
         try {
             this.isFeedInitialized = this.authService.initializeAuth().then(() => {
-                this.connectToFeed();
+                // this.connectToFeed();
             });
             ;
         } catch (error) {

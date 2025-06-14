@@ -5,8 +5,7 @@ import { LoggerService } from 'src/common/logger.service';
 import { BetfairMarketService } from './betfair.market.service';
 import { MarketData } from './model/marketCatalogue';
 import { Bookmaker, BookmakerStaus, getMarketRunnerUpdateStatus, getMarketUpdateStatus } from './model/bookmaker';
-import { CachedKeys } from 'src/common/cachedKeys';
-import { FeedService } from 'src/feed/feed.service';
+
 import { MarketUpdate } from 'src/common/model/marketUpdate';
 import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
@@ -14,26 +13,31 @@ import { takeUntil, filter, switchMap, timeout, tap, catchError } from 'rxjs/ope
 import { BmFancyConfig } from './model/bmConfig';
 import { defulatWhitelLabel, WhiteLabel } from './model/whiteLabel';
 import { MarketSettlementQueueService } from './market.settlement.queue.service';
+import { CachedKeys } from 'src/common/cachedKeys';
 
 
 @Injectable()
 export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     private destroy$ = new Subject<void>();
+    private dragonflyClient: string;
+    private hashKey: string;
+    private redisPubClientFE: string;
+    private redisSubClientFE: string;
+    private serviceId: string;
     constructor(
         private logger: LoggerService,
         private cacheService: CacheService,
         private configService: ConfigService,
         private betfairMarketService: BetfairMarketService,
-        private feedService: FeedService,
         private wlBmConfigService: BMConfigService,
         private marketSettlementQueueService: MarketSettlementQueueService
 
-    ) { }
+    ) {
+    }
 
     onModuleInit() {
         timeout(15000)
         this.updateBFBookmakers();
-        this.subscribeToFeedMarketUpdate();
         this.subscribeNewWhiteLabelUpdate();
         this.subscribeBmConifgUpdate();
         setInterval(() => {
@@ -41,6 +45,13 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.logger.error(`Error in updateBFBookmakers: ${err.message}`, BookmakerService.name)
             );
         }, 3600000);
+        this.dragonflyClient = this.configService.get('dragonflyClient');
+        this.hashKey = this.configService.get('sbHashKey');
+        this.redisPubClientFE = this.configService.get('redisPubClientFE');
+        this.redisSubClientFE = this.configService.get('redisSubClientFE');
+        this.serviceId = this.configService.get<string>('serviceId');
+        this.cacheService.getSubscriptionUpdate(this.redisSubClientFE, this.handleMarketUpdate.bind(this));
+
     }
 
 
@@ -52,7 +63,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.logger.error('ENV SPORT_ID not found! Exiting...', BookmakerService.name);
                 process.exit(0);
             }
-            const eventTypeIds = sportId =='0'? this.configService.get<string[]>("eventTypeIds"): sportId?.split(',');
+            const eventTypeIds = sportId == '0' ? this.configService.get<string[]>("eventTypeIds") : sportId?.split(',');
             this.logger.info(`Using SPORT_ID(s): ${eventTypeIds.join(', ')}`, BookmakerService.name);
             const bookmakerList: Bookmaker[] = [];
 
@@ -81,6 +92,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
+                        if (!bookmakers) return
                         await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabel);
                         bookmakerList.push(...bookmakers);
                     } catch (error) {
@@ -98,17 +110,20 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabel?: WhiteLabel) {
         try {
-            const wls = newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const wls = [{
+                ID: 0,
+                DOMAIN_NAME: '',
+                ENABLE_AUTO_BOOKMAKER: true
+            }
+            ]
+
+            newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
+
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
             if (!bmConfigs || bmConfigs?.length == 0) {
                 this.logger.error("boomaker fancy min max config not found", BookmakerService.name);
                 return;
             }
-
-            const client = this.configService.get('dragonflyClient');
-            const hashKey = this.configService.get('sbHashKey');
-            const redisPubClientFE = this.configService.get('redisPubClientFE');
-            // const pipeline = this.cacheService.pipeline(client);
 
             [defulatWhitelLabel, ...wls].forEach(wl => {
                 bookmakers.forEach(async (bookmaker) => {
@@ -128,15 +143,15 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         isVeiled: wl?.ENABLE_AUTO_BOOKMAKER == false ? 1 : 0
                     };
 
-                    const bm = await this.cacheService.hGet(client, hashKey, field);
+                    const bm = await this.cacheService.hGet(this.dragonflyClient, this.hashKey, field);
                     if (!bm && bookmakerData.isVeiled == 1) return
                     else if (bm && bookmakerData.isVeiled == 1) {
                         bookmakerData = { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     // pipeline.hset(hashKey, field, bookmakerDataString);
-                    this.cacheService.hset(client, hashKey, field, bookmakerDataString)
-                    this.cacheService.publish(redisPubClientFE, topic, bookmakerDataString).catch(err =>
+                    this.cacheService.hset(this.dragonflyClient, this.hashKey, field, bookmakerDataString)
+                    this.cacheService.publish(this.redisPubClientFE, topic, bookmakerDataString).catch(err =>
                         this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
                     );
                 });
@@ -147,58 +162,35 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+
+
+    private subscribedMarketIds = new Set<string>();
     private applyToMarketUpdate(bookmakerMarkets: Bookmaker[]) {
-        const topics = bookmakerMarkets.map(Bookmaker => `bf_${Bookmaker.marketId?.replace('2.', '1.')}`);
-        this.feedService.subscribeToFeed(topics)
 
+        for (const bookmaker of bookmakerMarkets) {
+            const marketId = bookmaker.marketId?.replace('2.', '1.');
+            if (!marketId) continue;
+            if (this.subscribedMarketIds.has(marketId)) continue; // Already subscribed, skip
+            this.subscribedMarketIds.add(marketId);
+            const topic = `bf_${marketId}`;
+            this.cacheService.subscribe(this.redisSubClientFE, topic,)
+        }
     }
 
 
-    private marketUpdateLocks: Map<string, Promise<void>> = new Map();
 
-    private subscribeToFeedMarketUpdate() {
-        this.feedService.getMarketUpdate()
-            .pipe(
-                filter(marketUpdate => !!marketUpdate?.r?.length),
-                takeUntil(this.destroy$)
-            )
-            .subscribe({
-                next: (marketUpdate: MarketUpdate) => {
-                    const marketId = marketUpdate.id;
-
-                    // Chain the update for this market to maintain order
-                    const currentLock = this.marketUpdateLocks.get(marketId) || Promise.resolve();
-
-                    const nextLock = currentLock
-                        .catch(() => { }) // swallow previous errors to continue the chain
-                        .then(() => this.handleMarketUpdate(marketUpdate));
-
-                    this.marketUpdateLocks.set(marketId, nextLock);
-
-                    // Clean up the lock map after it's done
-                    nextLock.finally(() => {
-                        if (this.marketUpdateLocks.get(marketId) === nextLock) {
-                            this.marketUpdateLocks.delete(marketId);
-                        }
-                    });
-                },
-                error: (err) => console.error("Error receiving market updates:", err),
-            });
-    }
-    private async handleMarketUpdate(marketUpdate: MarketUpdate) {
+    private async handleMarketUpdate(message: string) {
         try {
+
+            const marketUpdate: MarketUpdate = JSON.parse(message);
             const wls = await this.wlBmConfigService.getActiveWhiteLabelsId(true);
-            const client = this.configService.get('dragonflyClient');
-            const hashKey = this.configService.get('sbHashKey');
-            const redisPubClientFE = this.configService.get('redisPubClientFE');
-            const serviceId = this.configService.get<string>('serviceId');
             const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
-            const pipeline = this.cacheService.pipeline(client);
+            const pipeline = this.cacheService.pipeline(this.dragonflyClient);
 
             const bookmakerDataList = await Promise.allSettled(
                 [defulatWhitelLabel, ...wls].map(wl => {
-                    const field = CachedKeys.getBookMakerHashField(eventId, `${wl.ID}-${serviceId}`, "0");
-                    return this.cacheService.hGet(client, hashKey, field)
+                    const field = CachedKeys.getBookMakerHashField(eventId, `${wl.ID}-${this.serviceId}`, "0");
+                    return this.cacheService.hGet(this.dragonflyClient, this.hashKey, field)
                         .then(data => ({ wl: wl.ID, field, data }))
                 })
             );
@@ -239,12 +231,10 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         runner.layVolume = updateRunner.ex.als;
                     }
                 }
-
+        
                 const bookmakerUpdate = JSON.stringify(bookmaker);
-                pipeline.hset(hashKey, field, bookmakerUpdate);
+                pipeline.hset(this.hashKey, field, bookmakerUpdate);
                 publishList.push({ wl, bookmaker });
-
-
             }
 
             await this.cacheService.executePipeline(pipeline);
@@ -254,19 +244,22 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     const marketPubKey = CachedKeys.getBookMakerPub(
                         bookmaker.marketId,
                         wl,
-                        serviceId,
+                        this.serviceId,
                         bookmaker.providerId
                     );
 
-                    this.cacheService.publish(redisPubClientFE, marketPubKey, JSON.stringify(bookmaker))
+                    this.cacheService.publish(this.redisPubClientFE, marketPubKey, JSON.stringify(bookmaker))
                         .catch(err => {
                             console.error(`Error publishing market update for ${marketPubKey}:`, err);
                         });
                 }
             });
 
-            if (status == BookmakerStaus.CLOSED)
-                this.marketSettlementQueueService.enqueue(marketUpdate.id.replace('1.','2.'))
+            if (status == BookmakerStaus.CLOSED) {
+                this.marketSettlementQueueService.enqueue(marketUpdate.id.replace('1.', '2.'));
+                await this.cacheService.unsubscribe(this.redisSubClientFE, `bf_${marketUpdate.id}`);
+                this.subscribedMarketIds.delete(marketUpdate.id);
+            }
         } catch (err) {
             console.error("Error handling market update:", err);
         }
@@ -304,12 +297,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         try {
             const activeEventIds = this.betfairMarketService.getActiveEvents();
             if (!activeEventIds?.length) return;
-
-            const client = this.configService.get('dragonflyClient');
-            const hashKey = this.configService.get('sbHashKey');
-            const redisPubClientFE = this.configService.get('redisPubClientFE');
-            const serviceId = this.configService.get<string>('serviceId');
-
             // Pre-fetch white labels & config once
             const [wls, bmConfigs] = await Promise.all([
                 this.wlBmConfigService.getActiveWhiteLabelsId(),
@@ -322,12 +309,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
             await Promise.all(activeEventIds.map(async (eventId) => {
                 try {
-                    const pipeline = this.cacheService.pipeline(client);
+                    const pipeline = this.cacheService.pipeline(this.dragonflyClient);
 
                     const bookmakerDataList = await Promise.all(
                         targetWhiteLabels.map(async (wl) => {
-                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${serviceId}`, "0");
-                            const data = await this.cacheService.hGet(client, hashKey, field);
+                            const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${this.serviceId}`, "0");
+                            const data = await this.cacheService.hGet(this.dragonflyClient, this.hashKey, field);
                             return { wl, field, data };
                         })
                     );
@@ -348,12 +335,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                             if (!bookmaker.maxBet) delete bookmaker.maxBet;
 
                             const bookmakerUpdate = JSON.stringify(bookmaker);
-                            const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, serviceId, bookmaker.providerId);
+                            const marketPubKey = CachedKeys.getBookMakerPub(bookmaker.marketId, wl, this.serviceId, bookmaker.providerId);
 
-                            pipeline.hset(hashKey, field, bookmakerUpdate);
+                            pipeline.hset(this.hashKey, field, bookmakerUpdate);
 
                             updates.push(
-                                this.cacheService.publish(redisPubClientFE, marketPubKey, bookmakerUpdate).catch(err =>
+                                this.cacheService.publish(this.redisPubClientFE, marketPubKey, bookmakerUpdate).catch(err =>
                                     this.logger.error(`Error publishing market update for ${marketPubKey}: ${err.message}`, BookmakerService.name)
                                 )
                             );

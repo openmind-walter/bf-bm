@@ -1,10 +1,11 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
+import { WorkerPool } from './worker-pool';
 @Injectable()
 export class CacheService implements OnModuleDestroy {
   private clients: { [name: string]: Redis } = {};
-
+  private workerPool: WorkerPool;
   constructor(private configService: ConfigService) {
     this.initializeClient(
       this.configService.get<string>('dragonflyClient'),
@@ -14,6 +15,12 @@ export class CacheService implements OnModuleDestroy {
       this.configService.get<string>('redisPubClientFE'),
       this.configService.get<string>('REDIS_FE_URL'),
     );
+    this.initializeClient(
+      this.configService.get<string>('redisSubClientFE'),
+      this.configService.get<string>('REDIS_FE_URL'),
+    );
+    this.workerPool = new WorkerPool(30);
+
   }
 
   private initializeClient(clientName: string, url: string) {
@@ -66,19 +73,23 @@ export class CacheService implements OnModuleDestroy {
     if (redis) await redis.publish(channel, message);
   }
 
+
+  getSubscriptionUpdate(client: string, handler: (message: string) => void) {
+    const redis = this.getClient(client);
+    redis.on('message', (subChannel, message) => {
+      this.workerPool.run(async () => handler(message))
+
+    });
+  }
+
   async subscribe(
     client: string,
-    channel: string,
-    handler: (message: string) => void,
+    channel: string
   ): Promise<void> {
     const redis = this.getClient(client);
     if (redis) {
       await redis.subscribe(channel);
-      redis.on('message', (subChannel, message) => {
-        if (subChannel === channel) {
-          handler(message);
-        }
-      });
+
     }
   }
 
@@ -120,7 +131,7 @@ export class CacheService implements OnModuleDestroy {
   }
 
 
-  
+
   pipeline(clientName: string) {
     const client = this.getClient(clientName);
     if (!client) throw new Error(`Cache client ${clientName} not found`);
@@ -136,7 +147,12 @@ export class CacheService implements OnModuleDestroy {
     }
   }
 
-
+  async unsubscribe(client: string, channel: string): Promise<void> {
+    const redis = this.getClient(client);
+    if (redis) {
+      await redis.unsubscribe(channel);
+    }
+  }
 
   async onModuleDestroy() {
     for (const client of Object.values(this.clients)) {
