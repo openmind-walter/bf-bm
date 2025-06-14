@@ -12,7 +12,7 @@ export class BookmakerRunner {
     sort: number;
     status: BookmakerRunnerStaus;
 
-    static mapFromMarketCatalogueRunner( marketRunner: RunnerCatalogue, markeRunnerUpdate: MarketUpdateRunner, eventTypeId) {
+    static mapFromMarketCatalogueRunner(marketRunner: RunnerCatalogue, markeRunnerUpdate: MarketUpdateRunner, eventTypeId) {
         let bookmakerRunner = new BookmakerRunner();
         bookmakerRunner.selectionId = marketRunner.selectionId;
         bookmakerRunner.runnerName = marketRunner.runnerName;
@@ -68,7 +68,7 @@ export class Bookmaker {
 
     static mapFromMarketCatalogue(marketCatalogue: MarketData, marketUpdate: MarketUpdate, serviceId) {
         let bookmaker = new Bookmaker();
-        bookmaker.name = "Bookmaker"
+        bookmaker.name = "0% Commission"
         bookmaker.marketId = marketCatalogue?.marketId?.replace("1.", "2."),
             bookmaker.bettingType = BookmakerType.MATCH_ODDS;
         bookmaker.eventId = marketCatalogue?.event?.id;
@@ -91,7 +91,7 @@ export class Bookmaker {
                     mr => mr.selectionId === runner.id
                 );
                 return marketRunner
-                    ? BookmakerRunner.mapFromMarketCatalogueRunner( marketRunner, runner, bookmaker.eventType.id)
+                    ? BookmakerRunner.mapFromMarketCatalogueRunner(marketRunner, runner, bookmaker.eventType.id)
                     : null;
             })
             .filter(Boolean)?.sort((a, b) => a?.sort - b?.sort);;
