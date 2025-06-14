@@ -178,11 +178,21 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
 
 
+    private latestMarketTimestamps = new Map<string, number>(); // marketId -> latest timestamp
 
     private async handleMarketUpdate(message: string) {
         try {
-
             const marketUpdate: MarketUpdate = JSON.parse(message);
+            const marketId = marketUpdate.id;
+            const ts = Date.now();
+
+            const latestTs = this.latestMarketTimestamps.get(marketId);
+            if (latestTs !== undefined && ts <= latestTs) {
+                console.log(`Skipping outdated update for market ${marketId}`);
+                return;
+            }
+            this.latestMarketTimestamps.set(marketId, ts);
+
             const wls = await this.wlBmConfigService.getActiveWhiteLabelsId(true);
             const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
             const pipeline = this.cacheService.pipeline(this.dragonflyClient);
@@ -196,7 +206,8 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             );
 
             const publishList: { wl; bookmaker: Bookmaker }[] = [];
-            const status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : null
+            const status = marketUpdate?.st ? getMarketUpdateStatus(marketUpdate.st) : null;
+
             for (const result of bookmakerDataList) {
                 if (result.status !== "fulfilled") continue;
 
@@ -211,7 +222,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                     continue;
                 }
 
-                bookmaker.status = status ? status : bookmaker.status;
+                bookmaker.status = status ?? bookmaker.status;
                 for (const runner of bookmaker.runners) {
                     const updateRunner = marketUpdate.r.find(r => r.id == runner.selectionId);
                     if (!updateRunner?.ex) continue;
@@ -220,7 +231,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         const newStatus = getMarketRunnerUpdateStatus(updateRunner.st);
                         if (runner.status !== newStatus) {
                             runner.status = newStatus;
-
                         }
                     }
                     runner.backPrice = updateRunner.ex.abp;
@@ -231,7 +241,6 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         runner.layVolume = updateRunner.ex.als;
                     }
                 }
-        
                 const bookmakerUpdate = JSON.stringify(bookmaker);
                 pipeline.hset(this.hashKey, field, bookmakerUpdate);
                 publishList.push({ wl, bookmaker });
@@ -259,6 +268,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.marketSettlementQueueService.enqueue(marketUpdate.id.replace('1.', '2.'));
                 await this.cacheService.unsubscribe(this.redisSubClientFE, `bf_${marketUpdate.id}`);
                 this.subscribedMarketIds.delete(marketUpdate.id);
+                this.latestMarketTimestamps.delete(marketUpdate.id)
             }
         } catch (err) {
             console.error("Error handling market update:", err);
