@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { LoggerService } from 'src/common/logger.service';
 import axios from 'axios';
 import { ConfigService } from '@nestjs/config';
-import { WhiteLabel, WhiteLabelUpdate } from './model/whiteLabel';
+import { defulatWhitelLabel, WhiteLabel, WhiteLabelUpdate } from './model/whiteLabel';
 import { Client } from 'pg';
 import { Subject } from 'rxjs'
 import { BmFancyConfig, BookmakerFancyConfig, BookmakerFancyConfigUpdate, ConfigType } from './model/bmConfig';
@@ -65,10 +65,11 @@ export class BMConfigService implements OnModuleInit {
 
     private async fetchActiveWhiteLabels() {
         try {
+            this.activeWhiteLabels = [defulatWhitelLabel]
             const response = await axios.get(`${this.configService.get('API_SERVER_URL')}/v1/api/white_label/active`);
             const activeWhiteLabelsUpdate = response?.data?.result?.length ? response?.data?.result as WhiteLabel[] : [];
             // this.checkWhiteLabelUpdate(this.activeWhiteLabels, activeWhiteLabelsUpdate)
-            this.activeWhiteLabels = activeWhiteLabelsUpdate;
+            this.activeWhiteLabels = [...this.activeWhiteLabels, ...activeWhiteLabelsUpdate];
             this.logger.info(`active White label updated:  ${JSON.stringify(this.activeWhiteLabels)}`, BMConfigService.name)
 
         } catch (error) {
