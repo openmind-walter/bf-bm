@@ -18,7 +18,7 @@ enum SettlementResult {
 @Injectable()
 export class SettlementService implements OnModuleInit {
 
-
+    private isSettling = false;
 
     constructor(
         private configService: ConfigService,
@@ -29,9 +29,40 @@ export class SettlementService implements OnModuleInit {
     async onModuleInit() {
         try {
             await this.settlePendingBet();
+            setInterval(async () => {
+                if (this.isSettling) return;
+                this.isSettling = true;
+                try {
+                    await this.settlePendingBet();
+                } catch (error) {
+                    this.logger.error(`Error settling pending bets: ${error.message}`, SettlementService.name);
+                    this.isSettling = false;
+                } finally {
+                    this.isSettling = false;
+                }
+            }, 120000);
         } catch (error) {
             this.logger.error(`Error settling pending bets: ${error.message}`, SettlementService.name);
         }
+    }
+
+    private settleMarketQueue: Promise<void> = Promise.resolve();
+
+    async settleMarket(marketIds: string[]) {
+        this.settleMarketQueue = this.settleMarketQueue.then(async () => {
+            try {
+                // Wait for any ongoing settlePendingBet to finish
+                while (this.isSettling) {
+                    await new Promise(resolve => setTimeout(resolve, 200));
+                }
+                const bets = await this.getPendingBetsByMarkets(marketIds);
+                if (bets.length > 0)
+                    await this.settlePendingBet(bets)
+            } catch (error) {
+                this.logger.error(`Error on  settle Market: ${error}`, SettlementService.name);
+            }
+        });
+        return this.settleMarketQueue;
     }
 
 
@@ -173,15 +204,6 @@ export class SettlementService implements OnModuleInit {
 
     }
 
-    async settleMarket(marketIds: string[]) {
-        try {
-            const bets = await this.getPendingBetsByMarkets(marketIds);
-            if (bets.length > 0)
-                await this.settlePendingBet(bets)
-        } catch (error) {
-            this.logger.error(`Error on  settle Market: ${error}`, SettlementService.name);
-        }
 
-    }
 
 }

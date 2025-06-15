@@ -9,7 +9,7 @@ import { Bookmaker, BookmakerStaus, getMarketRunnerUpdateStatus, getMarketUpdate
 import { MarketUpdate } from 'src/common/model/marketUpdate';
 import { BMConfigService } from './bm.config.service';
 import { of, Subject } from 'rxjs';
-import { takeUntil, filter, switchMap, timeout, tap, catchError } from 'rxjs/operators';
+import { takeUntil, switchMap, timeout, tap, catchError } from 'rxjs/operators';
 import { BmFancyConfig } from './model/bmConfig';
 import { defulatWhitelLabel, WhiteLabel } from './model/whiteLabel';
 import { MarketSettlementQueueService } from './market.settlement.queue.service';
@@ -82,16 +82,16 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             };
 
             const marketResults = await Promise.all(eventTypeIds.map(fetchMarketData));
-
             for (let i = 0; i < eventTypeIds.length; i++) {
                 const eventTypeId = eventTypeIds[i];
                 const markets = marketResults[i];
 
                 if (markets && markets?.length > 0) {
-                    // this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
+                    //  this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
+                          this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
                         if (!bookmakers) return
                         await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabel);
                         bookmakerList.push(...bookmakers);
@@ -110,14 +110,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     private async cacheBookmakersByWhiteLabel(bookmakers: Bookmaker[], newWhiteLabel?: WhiteLabel) {
         try {
-            const wls = [{
-                ID: 0,
-                DOMAIN_NAME: '',
-                ENABLE_AUTO_BOOKMAKER: true
-            }
-            ]
-
-            newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
+            const wls = newWhiteLabel ? [newWhiteLabel] : await this.wlBmConfigService.getActiveWhiteLabelsId();
 
             const bmConfigs = await this.wlBmConfigService.getBMConfig();
             if (!bmConfigs || bmConfigs?.length == 0) {
@@ -165,7 +158,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
     private subscribedMarketIds = new Set<string>();
-    private applyToMarketUpdate(bookmakerMarkets: Bookmaker[]) {
+    private async applyToMarketUpdate(bookmakerMarkets: Bookmaker[]) {
 
         for (const bookmaker of bookmakerMarkets) {
             const marketId = bookmaker.marketId?.replace('2.', '1.');
@@ -173,7 +166,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             if (this.subscribedMarketIds.has(marketId)) continue; // Already subscribed, skip
             this.subscribedMarketIds.add(marketId);
             const topic = `bf_${marketId}`;
-            this.cacheService.subscribe(this.redisSubClientFE, topic,)
+            await this.cacheService.subscribe(this.redisSubClientFE, topic,)
         }
     }
 
