@@ -6,7 +6,8 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
 import { MarketBook } from './model/marketBook';
 import { Bookmaker } from './model/bookmaker';
-import { FeedService } from 'src/feed/feed.service';
+import { extractBfStreamStatusValues } from 'src/common/utlities';
+import { MarketUpdate } from 'src/common/model/marketUpdate';
 
 
 @Injectable()
@@ -16,8 +17,7 @@ export class BetfairMarketService {
     private axiosInstance: AxiosInstance;
     constructor(
         private logger: LoggerService,
-        private configService: ConfigService,
-        private feedService: FeedService,
+        private configService: ConfigService
     ) {
         this.axiosInstance = axios.create({
             httpAgent: new http.Agent({
@@ -76,7 +76,7 @@ export class BetfairMarketService {
                 requestsInCurrentSecond = 0; // Reset counter after delay
             }
             const marketIds = marketIdChunks[i];
-            const marketsUpdate = await this.feedService.getMarketStatusStream(marketIds);
+            const marketsUpdate = await this.getMarketStatusStream(marketIds);
             const bookMakers = marketsUpdate
                 ?.map(marketsBook => {
                     const marketData = markets?.find(md => md.marketId == marketsBook.id);
@@ -135,5 +135,30 @@ export class BetfairMarketService {
         }
     }
 
+
+
+
+    async getMarketStatusStream(bfMarketIds: string[]) {
+        try {
+
+            const market_ids = bfMarketIds.map(m => `bf_${m}`).join(',');
+            const body = {
+                market_ids,
+                return_snapshot: "Y",
+                statuses: "2,3"
+            }
+
+            const url = `${this.configService.get('BF_FEED_URL')}/market/status`;
+            const response = await this.axiosInstance.post(url, body);
+            const res = (response.data?.snapshot ? extractBfStreamStatusValues(response.data?.snapshot) : []) as MarketUpdate[];
+            return res;
+        } catch (error) {
+            this.logger.error(
+                `get market status stream ${error}`,
+                BetfairMarketService.name,
+            );
+            return []
+        }
+    }
 
 }

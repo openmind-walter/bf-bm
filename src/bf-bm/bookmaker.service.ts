@@ -91,7 +91,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
                     try {
                         const bookmakers = await this.betfairMarketService.getMarketBookmaker(markets);
-                          this.logger.info(`Fetched ${markets.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
+                        this.logger.info(`Fetched ${markets?.length} markets for eventTypeId ${eventTypeId}`, BookmakerService.name);
                         if (!bookmakers) return
                         await this.cacheBookmakersByWhiteLabel(bookmakers, newWhiteLabel);
                         bookmakerList.push(...bookmakers);
