@@ -45,8 +45,9 @@ export class BetfairMarketService {
 
     async getMatchOddsMarkets(eventTypeId) {
         try {
+            const params = { maxResults: 100 };
             const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
-            const response = await this.axiosInstance.get(url);
+            const response = await this.axiosInstance.get(url, { params });
             if (!response.data?.data) return []
             let markets = response.data?.data as MarketCatalogue[];
             return markets.map(market => {
@@ -120,8 +121,9 @@ export class BetfairMarketService {
 
     async getWinMarkets(sportsId) {
         try {
+            const params = { maxResults: 100 };
             const url = `${this.configService.get(this.bf_rest_url)}/bf/win-markets/${sportsId}`
-            const response = await this.axiosInstance.get(url,);
+            const response = await this.axiosInstance.get(url, { params });
             if (!response.data?.data) return [];
             let markets = response.data?.data as MarketCatalogue[];
             return markets.map(market => {
