@@ -12,7 +12,6 @@ pr:
   branches:
     exclude:
       - "*"
-
 pool:
   vmImage: "ubuntu-latest"
 
