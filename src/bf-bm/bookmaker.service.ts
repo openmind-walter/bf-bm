@@ -172,8 +172,9 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    private marketUpdateQueue = new Map<string, MarketUpdate[]>(); // marketId -> queued updates
-    private processingMarkets = new Set<string>(); // marketIds currently being processed
+    private marketUpdateQueue = new Map<string, MarketUpdate[]>();
+    private processingMarkets = new Set<string>();
+    private processingLocks = new Map<string, Promise<void>>();
 
     private async handleMarketUpdate(message: string) {
         try {
@@ -185,11 +186,19 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             }
             this.marketUpdateQueue.get(marketId)!.push(marketUpdate);
 
-            
-            if (!this.processingMarkets.has(marketId)) {
-                this.processingMarkets.add(marketId);
-                this.processMarketUpdates(marketId);
-            }
+            const currentLock = this.processingLocks.get(marketId) || Promise.resolve();
+
+            const nextLock = currentLock
+                .catch(() => { })
+                .then(() => this.processMarketUpdates(marketId));
+
+            this.processingLocks.set(marketId, nextLock);
+
+            nextLock.finally(() => {
+                if (this.processingLocks.get(marketId) == nextLock) {
+                    this.processingLocks.delete(marketId);
+                }
+            });
         } catch (err) {
             console.error("Error handling market update:", err);
         }
