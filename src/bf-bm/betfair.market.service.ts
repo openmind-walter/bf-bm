@@ -46,7 +46,7 @@ export class BetfairMarketService {
     async getMatchOddsMarkets(eventTypeId) {
         try {
             const params = { maxResults: 100 };
-            const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
+            const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}?applyTurnInPlayEnabled=false`;
             const response = await this.axiosInstance.get(url, { params });
             if (!response.data?.data) return []
             let markets = response.data?.data as MarketCatalogue[];
