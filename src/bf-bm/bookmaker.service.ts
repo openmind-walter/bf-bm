@@ -37,7 +37,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
     onModuleInit() {
         timeout(15000)
-        this.updateBFBookmakers();
+        this.updateBFBookmakers(undefined, true);
         this.subscribeNewWhiteLabelUpdate();
         this.subscribeBmConifgUpdate();
         setInterval(() => {
@@ -56,7 +56,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
 
 
-    async updateBFBookmakers(newWhiteLabel?: WhiteLabel) {
+    async updateBFBookmakers(newWhiteLabel?: WhiteLabel, onStartUp = false) {
         try {
             const sportId = this.configService.get<string>("SPORT_ID");
             if (!sportId) {
@@ -67,10 +67,10 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             this.logger.info(`Using SPORT_ID(s): ${eventTypeIds.join(', ')}`, BookmakerService.name);
             const bookmakerList: Bookmaker[] = [];
 
-            const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
+             const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
                 try {
                     if (["1", "2", "4"].includes(eventTypeId)) {
-                        return await this.betfairMarketService.getMatchOddsMarkets(eventTypeId) as MarketData[];
+                        return await this.betfairMarketService.getMatchOddsMarkets(eventTypeId, onStartUp) as MarketData[];
                     } else if (["7", "4339"].includes(eventTypeId)) {
                         return await this.betfairMarketService.getWinMarkets(eventTypeId) as MarketData[];
                     }

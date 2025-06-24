@@ -43,21 +43,38 @@ export class BetfairMarketService {
         return [...this.marketEventMap.values()];
     }
 
-    async getMatchOddsMarkets(eventTypeId) {
+    async getMatchOddsMarkets(eventTypeId: string, onStartUp: boolean = false) {
         try {
             const params = { maxResults: 100 };
-            const url = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`
-            const response = await this.axiosInstance.get(url, { params });
-            if (!response.data?.data) return []
-            let markets = response.data?.data as MarketCatalogue[];
+            const baseUrl = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`;
+
+            const fetchMarkets = async (applyTurnInPlayEnabled: boolean) => {
+                const url = `${baseUrl}?applyTurnInPlayEnabled=${applyTurnInPlayEnabled}`;
+                const response = await this.axiosInstance.get(url, { params });
+                return response.data?.data as MarketCatalogue[] || [];
+            };
+
+            let markets: MarketCatalogue[] = [];
+
+            if (onStartUp) {
+                const [inPlayEnabled, inPlayDisabled] = await Promise.all([
+                    fetchMarkets(true),
+                    fetchMarkets(false)
+                ]);
+                markets = [...inPlayEnabled, ...inPlayDisabled];
+            } else {
+                markets = await fetchMarkets(true);
+            }
+
             return markets.map(market => {
-                const marketData = MarketData.mapToMarketData(market)
-                this.addMarketData(marketData)
-                return marketData
-            })
-        }
-        catch (error) {
-            this.logger.error(`get  betfair's match odds market: ${error}`, BetfairMarketService.name);
+                const marketData = MarketData.mapToMarketData(market);
+                this.addMarketData(marketData);
+                return marketData;
+            });
+
+        } catch (error) {
+            this.logger.error(`get Betfair's match odds market: ${error}`, BetfairMarketService.name);
+            return [];
         }
     }
 
