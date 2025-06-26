@@ -198,6 +198,7 @@ export class SettlementService implements OnModuleInit {
             if (response?.data.status != 'ok') {
                 this.logger.error(`Error on  saveSettlementResult: ${response?.data} ,${JSON.stringify(eventResult)}`, SettlementService.name);
             }
+            await this.updateSettlementResultSB()
         } catch (error) {
             this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
         }
@@ -205,5 +206,17 @@ export class SettlementService implements OnModuleInit {
     }
 
 
+
+    async updateSettlementResultSB() {
+        try {
+            const url = `${process.env.API_SERVER_URL}/v1/api/settlement_sb`;
+            const response = await axios.post(url)
+            if (response?.data.status != 'ok') {
+                this.logger.error(`Error on  saveSettlementResult: ${response?.data}`, SettlementService.name);
+            }
+        } catch (error) {
+            this.logger.error(`Error on udate Settlement SB: ${error}`, SettlementService.name);
+        }
+    }
 
 }
