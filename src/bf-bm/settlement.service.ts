@@ -198,7 +198,8 @@ export class SettlementService implements OnModuleInit {
             if (response?.data.status != 'ok') {
                 this.logger.error(`Error on  saveSettlementResult: ${response?.data} ,${JSON.stringify(eventResult)}`, SettlementService.name);
             }
-            await this.updateSettlementResultSB()
+            else
+                await this.updateSettlementResultSB()
         } catch (error) {
             this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
         }
