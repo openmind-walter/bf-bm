@@ -124,6 +124,7 @@ export class BetfairMarketService {
                     `get list market book:  not found for marketIds ${marketIds} `,
                     BetfairMarketService.name,
                 );
+                return [];
             }
             return marketBooks;
         } catch (error) {

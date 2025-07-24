@@ -66,42 +66,51 @@ export class SettlementService implements OnModuleInit {
     }
 
 
-
-
     private async settlePendingBet(bets?: PendingBet[]): Promise<void> {
         const pendingBets = bets?.length > 0 ? bets : await this.getPendingBets();
+        console.log(`Pending Bets: ${pendingBets.length}`);
         if (!pendingBets?.length) return;
-        const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
 
-        const marketIdChunks = chunkArray(uniqueMarketIds, 5);
+        const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
+        const DELAY_MS = 1000;
+
         let marketBooks: MarketBook[] = [];
 
-        for (const chunk of marketIdChunks) {
-            const books = await this.betfairMarketService.getListOfMarketBook(chunk.join(','));
-            marketBooks = marketBooks.concat(books);
-            await new Promise(resolve => setTimeout(resolve, 500));
+        for (const marketId of uniqueMarketIds) {
+            try {
+                const books = await this.betfairMarketService.getListOfMarketBook(marketId);
+                if (books.length > 0) {
+                    marketBooks = marketBooks.concat(books);
+                }
+            } catch (error) {
+                console.error(`Error fetching MarketBook for: ${marketId}`, error);
+            }
+            await this.delay(DELAY_MS);
         }
+
         const closedMarketBooks = marketBooks.filter(marketBook => marketBook.status == MarketStatus.CLOSED);
         if (closedMarketBooks.length == 0) return;
-
-
 
         const updatedMarketBooks = closedMarketBooks.map(mb => ({
             ...mb,
             marketId: mb.marketId.replace('1.', '2.'),
         }));
+
         this.logger.info(
             `Markets to settle: ${updatedMarketBooks.map(m => m.marketId).join(', ')}, ` +
             `Total pending bets: ${pendingBets.length}, ` +
             `Pending markets: ${uniqueMarketIds.join(', ')}`,
             SettlementService.name
         );
+
         for (const marketBook of updatedMarketBooks) {
             const matchedBets = pendingBets.filter(
-                bet => bet.MARKET_ID == marketBook.marketId
+                bet => bet.MARKET_ID === marketBook.marketId
             );
-            if (matchedBets.length == 0) continue;
-            const outcome = marketBook.runners.find(r => r.status == RunnerStatus.WINNER)?.selectionId || -1;
+            if (matchedBets.length === 0) continue;
+
+            const outcome = marketBook.runners.find(r => r.status === RunnerStatus.WINNER)?.selectionId || -1;
+
             const batchSize = 100;
             for (let i = 0; i < matchedBets.length; i += batchSize) {
                 const batch = matchedBets.slice(i, i + batchSize);
@@ -109,10 +118,14 @@ export class SettlementService implements OnModuleInit {
                     batch.map(bet => this.settleBetBasedOnOutcome(bet, outcome, marketBook))
                 );
             }
-
         }
-
     }
+
+
+    private delay(ms: number): Promise<void> {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
 
 
     private async settleBetBasedOnOutcome(bet: PendingBet, outcome: number, marketBook: MarketBook): Promise<void> {
@@ -200,6 +213,7 @@ export class SettlementService implements OnModuleInit {
             }
             else
                 await this.updateSettlementResultSB()
+            console.log(eventResult, response?.data)
         } catch (error) {
             this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
         }
