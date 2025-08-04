@@ -68,7 +68,7 @@ export class SettlementService implements OnModuleInit {
 
     private async settlePendingBet(bets?: PendingBet[]): Promise<void> {
         const pendingBets = bets?.length > 0 ? bets : await this.getPendingBets();
-        console.log(`Pending Bets: ${pendingBets.length}`);
+     
         if (!pendingBets?.length) return;
 
         const uniqueMarketIds = [...new Set(pendingBets.map(bet => bet.MARKET_ID.replace('2.', '1.')))];
@@ -213,7 +213,7 @@ export class SettlementService implements OnModuleInit {
             }
             else
                 await this.updateSettlementResultSB()
-            console.log(eventResult, response?.data)
+           
         } catch (error) {
             this.logger.error(`Error on  saveSettlementResult: ${error}`, SettlementService.name);
         }
