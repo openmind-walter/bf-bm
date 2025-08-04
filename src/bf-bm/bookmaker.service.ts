@@ -40,11 +40,15 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.updateBFBookmakers(undefined, true);
         this.subscribeNewWhiteLabelUpdate();
         this.subscribeBmConifgUpdate();
+        const intervalHour = process.env.BF_BM_UPDATE_HOUR
+            ? Number(process.env.BF_BM_UPDATE_HOUR)
+            : 6;
         setInterval(() => {
             this.updateBFBookmakers().catch(err =>
                 this.logger.error(`Error in updateBFBookmakers: ${err.message}`, BookmakerService.name)
             );
-        }, 3600000);
+        }, (intervalHour || 6 ) * 60 * 60 * 1000);
+
         this.dragonflyClient = this.configService.get('dragonflyClient');
         this.hashKey = this.configService.get('sbHashKey');
         this.redisPubClientFE = this.configService.get('redisPubClientFE');
@@ -67,7 +71,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
             this.logger.info(`Using SPORT_ID(s): ${eventTypeIds.join(', ')}`, BookmakerService.name);
             const bookmakerList: Bookmaker[] = [];
 
-             const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
+            const fetchMarketData = async (eventTypeId: string): Promise<MarketData[] | null> => {
                 try {
                     if (["1", "2", "4"].includes(eventTypeId)) {
                         return await this.betfairMarketService.getMatchOddsMarkets(eventTypeId, onStartUp) as MarketData[];

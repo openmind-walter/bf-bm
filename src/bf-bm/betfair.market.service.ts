@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import axios, { AxiosInstance } from 'axios';
 import { MarketBook } from './model/marketBook';
 import { Bookmaker } from './model/bookmaker';
-import { extractBfStreamStatusValues } from 'src/common/utlities';
+import { extractBfStreamStatusValues, filterMarketsWithinHoursUTC } from 'src/common/utlities';
 import { MarketUpdate } from 'src/common/model/marketUpdate';
 
 
@@ -65,6 +65,12 @@ export class BetfairMarketService {
             } else {
                 markets = await fetchMarkets(true);
             }
+
+            const interval = process.env.BF_BM_START_HOUR_THRESHOLD
+                ? Number(process.env.BF_BM_START_HOUR_THRESHOLD)
+                : 24;
+
+            markets = filterMarketsWithinHoursUTC(markets,interval || 24);
 
             return markets.map(market => {
                 const marketData = MarketData.mapToMarketData(market);
