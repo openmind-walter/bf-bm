@@ -175,31 +175,62 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     }
 
 
+private marketUpdateDebounceTimers = new Map<string, NodeJS.Timeout>();
+private marketUpdateQueue = new Map<string, MarketUpdate>();
 
-    private marketUpdateLocks = new Map<string, Promise<void>>();
+private async handleMarketUpdate(message: string) {
+    let marketUpdate: MarketUpdate;
 
-    private async handleMarketUpdate(message: string) {
-        try {
-            const marketUpdate: MarketUpdate = JSON.parse(message);
-            const marketId = marketUpdate.id;
-
-            const currentLock = this.marketUpdateLocks.get(marketId) || Promise.resolve();
-
-            const nextLock = currentLock
-                .catch(() => { })
-                .then(() => this.processSingleMarketUpdate(marketUpdate));
-
-            this.marketUpdateLocks.set(marketId, nextLock);
-
-            nextLock.finally(() => {
-                if (this.marketUpdateLocks.get(marketId) === nextLock) {
-                    this.marketUpdateLocks.delete(marketId);
-                }
-            });
-        } catch (err) {
-            console.error("Error handling market update:", err);
-        }
+    try {
+        marketUpdate = JSON.parse(message);
+    } catch (err) {
+        this.logger.error(`Error parsing market update: ${err}`, BookmakerService.name);
+        return;
     }
+
+    const marketId = marketUpdate.id;
+    if (!marketId) {
+        this.logger.info(`Market update missing ID: ${message}`, BookmakerService.name);
+        return;
+    }
+
+    // Store latest update and debounce
+      this.marketUpdateQueue.set(marketId, marketUpdate);
+
+    if (this.marketUpdateDebounceTimers.has(marketId)) {
+        clearTimeout(this.marketUpdateDebounceTimers.get(marketId));
+    }
+
+    const timeout = setTimeout(() => {
+        const latestUpdate = this.marketUpdateQueue.get(marketId);
+        this.marketUpdateQueue.delete(marketId);
+        this.marketUpdateDebounceTimers.delete(marketId);
+        this.processMarketUpdateWithLock(latestUpdate);
+    }, 100); // 100ms debounce
+
+    this.marketUpdateDebounceTimers.set(marketId, timeout);
+}
+private marketUpdateLocks = new Map<string, Promise<void>>();
+
+private processMarketUpdateWithLock(marketUpdate: MarketUpdate) {
+    const marketId = marketUpdate.id;
+    const currentLock = this.marketUpdateLocks.get(marketId) ?? Promise.resolve();
+
+    const nextLock = currentLock
+        .catch((err) => {
+            this.logger.error(`Error in market ${marketId}: ${err}`, BookmakerService.name);
+        })
+        .then(() => this.processSingleMarketUpdate(marketUpdate));
+
+    this.marketUpdateLocks.set(marketId, nextLock);
+
+    nextLock.finally(() => {
+        if (this.marketUpdateLocks.get(marketId) === nextLock) {
+            this.marketUpdateLocks.delete(marketId);
+        }
+    });
+}
+
 
     private async processSingleMarketUpdate(marketUpdate: MarketUpdate) {
         try {
