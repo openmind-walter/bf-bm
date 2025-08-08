@@ -174,8 +174,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-
-private marketUpdateDebounceTimers = new Map<string, NodeJS.Timeout>();
+private marketUpdateDebounceTimers = new Map<string, NodeJS.Immediate>();
 private marketUpdateQueue = new Map<string, MarketUpdate>();
 
 private async handleMarketUpdate(message: string) {
@@ -194,22 +193,25 @@ private async handleMarketUpdate(message: string) {
         return;
     }
 
-    // Store latest update and debounce
-      this.marketUpdateQueue.set(marketId, marketUpdate);
+    // Store the latest update
+    this.marketUpdateQueue.set(marketId, marketUpdate);
 
+    // If already scheduled, skip creating another
     if (this.marketUpdateDebounceTimers.has(marketId)) {
-        clearTimeout(this.marketUpdateDebounceTimers.get(marketId));
+        return;
     }
 
-    const timeout = setTimeout(() => {
+    const immediate = setImmediate(() => {
         const latestUpdate = this.marketUpdateQueue.get(marketId);
         this.marketUpdateQueue.delete(marketId);
         this.marketUpdateDebounceTimers.delete(marketId);
         this.processMarketUpdateWithLock(latestUpdate);
-    }, 100); // 100ms debounce
+    });
 
-    this.marketUpdateDebounceTimers.set(marketId, timeout);
+    this.marketUpdateDebounceTimers.set(marketId, immediate);
 }
+
+
 private marketUpdateLocks = new Map<string, Promise<void>>();
 
 private processMarketUpdateWithLock(marketUpdate: MarketUpdate) {
