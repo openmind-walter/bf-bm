@@ -22,14 +22,15 @@ export function extractBfStreamStatusValues(snapshot: Record<string, any>): any[
 }
 
 
-export function filterMarketsWithinHoursUTC(markets: MarketCatalogue[],Hours:number): MarketCatalogue[] {
-  const nowUtc = new Date(); // JS Date is already in UTC if you don't convert to local time
-  const next24hUtc = addHours(nowUtc ,Hours);
-
+export function filterMarketsWithinHoursUTC(
+  markets: MarketCatalogue[],
+  hours: number
+): MarketCatalogue[] {
+  const nowUtc = new Date();
+  const nextUtc = addHours(nowUtc, hours);
   return markets.filter((m) => {
     if (!m.marketStartTime) return false;
-
-    const marketTime = parseISO(m.marketStartTime); // assumed to be ISO UTC string like '2025-08-03T18:00:00Z'
-    return isAfter(marketTime, nowUtc) && isBefore(marketTime, next24hUtc);
+    const marketTime = parseISO(m.marketStartTime);
+    return isBefore(marketTime, nextUtc);
   });
 }
