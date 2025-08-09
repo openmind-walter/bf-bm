@@ -40,15 +40,11 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         this.updateBFBookmakers(undefined, true);
         this.subscribeNewWhiteLabelUpdate();
         this.subscribeBmConifgUpdate();
-        const intervalHour = process.env.BF_BM_UPDATE_HOUR
-            ? Number(process.env.BF_BM_UPDATE_HOUR)
-            : 6;
         setInterval(() => {
             this.updateBFBookmakers().catch(err =>
                 this.logger.error(`Error in updateBFBookmakers: ${err.message}`, BookmakerService.name)
             );
-        }, (intervalHour || 6 ) * 60 * 60 * 1000);
-
+        }, 3600000);
         this.dragonflyClient = this.configService.get('dragonflyClient');
         this.hashKey = this.configService.get('sbHashKey');
         this.redisPubClientFE = this.configService.get('redisPubClientFE');
@@ -174,65 +170,32 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
-private marketUpdateDebounceTimers = new Map<string, NodeJS.Immediate>();
-private marketUpdateQueue = new Map<string, MarketUpdate>();
-
-private async handleMarketUpdate(message: string) {
-    let marketUpdate: MarketUpdate;
-
-    try {
-        marketUpdate = JSON.parse(message);
-    } catch (err) {
-        this.logger.error(`Error parsing market update: ${err}`, BookmakerService.name);
-        return;
-    }
-
-    const marketId = marketUpdate.id;
-    if (!marketId) {
-        this.logger.info(`Market update missing ID: ${message}`, BookmakerService.name);
-        return;
-    }
-
-    // Store the latest update
-    this.marketUpdateQueue.set(marketId, marketUpdate);
-
-    // If already scheduled, skip creating another
-    if (this.marketUpdateDebounceTimers.has(marketId)) {
-        return;
-    }
-
-    const immediate = setImmediate(() => {
-        const latestUpdate = this.marketUpdateQueue.get(marketId);
-        this.marketUpdateQueue.delete(marketId);
-        this.marketUpdateDebounceTimers.delete(marketId);
-        this.processMarketUpdateWithLock(latestUpdate);
-    });
-
-    this.marketUpdateDebounceTimers.set(marketId, immediate);
-}
 
 
-private marketUpdateLocks = new Map<string, Promise<void>>();
+    private marketUpdateLocks = new Map<string, Promise<void>>();
 
-private processMarketUpdateWithLock(marketUpdate: MarketUpdate) {
-    const marketId = marketUpdate.id;
-    const currentLock = this.marketUpdateLocks.get(marketId) ?? Promise.resolve();
+    private async handleMarketUpdate(message: string) {
+        try {
+            const marketUpdate: MarketUpdate = JSON.parse(message);
+            const marketId = marketUpdate.id;
 
-    const nextLock = currentLock
-        .catch((err) => {
-            this.logger.error(`Error in market ${marketId}: ${err}`, BookmakerService.name);
-        })
-        .then(() => this.processSingleMarketUpdate(marketUpdate));
+            const currentLock = this.marketUpdateLocks.get(marketId) || Promise.resolve();
 
-    this.marketUpdateLocks.set(marketId, nextLock);
+            const nextLock = currentLock
+                .catch(() => { })
+                .then(() => this.processSingleMarketUpdate(marketUpdate));
 
-    nextLock.finally(() => {
-        if (this.marketUpdateLocks.get(marketId) === nextLock) {
-            this.marketUpdateLocks.delete(marketId);
+            this.marketUpdateLocks.set(marketId, nextLock);
+
+            nextLock.finally(() => {
+                if (this.marketUpdateLocks.get(marketId) === nextLock) {
+                    this.marketUpdateLocks.delete(marketId);
+                }
+            });
+        } catch (err) {
+            console.error("Error handling market update:", err);
         }
-    });
-}
-
+    }
 
     private async processSingleMarketUpdate(marketUpdate: MarketUpdate) {
         try {

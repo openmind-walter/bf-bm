@@ -66,9 +66,9 @@ export class BetfairMarketService {
                 markets = await fetchMarkets(true);
             }
 
-            const interval = process.env.BF_BM_START_HOUR_THRESHOLD
-                ? Number(process.env.BF_BM_START_HOUR_THRESHOLD)
-                : 24;
+            // const interval = process.env.BF_BM_START_HOUR_THRESHOLD
+            //     ? Number(process.env.BF_BM_START_HOUR_THRESHOLD)
+            //     : 24;
 
             // markets = filterMarketsWithinHoursUTC(markets,interval || 24);
 
