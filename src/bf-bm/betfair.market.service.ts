@@ -46,7 +46,22 @@ export class BetfairMarketService {
     async getMatchOddsMarkets(eventTypeId: string, onStartUp: boolean = false) {
         try {
             const params = { maxResults: 100 };
-            const baseUrl = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}`;
+
+            const startHourThreshold = process.env.BF_BM_START_HOUR_THRESHOLD
+                ? Number(process.env.BF_BM_START_HOUR_THRESHOLD)
+                : null;
+
+            let marketStartTimeTo: null | string = null;
+
+
+            if (startHourThreshold !== null) {
+                const now = new Date();
+                now.setUTCHours(now.getUTCHours() + startHourThreshold);
+                marketStartTimeTo = now.toISOString();
+            }
+
+            const baseUrl = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}${marketStartTimeTo ? `?marketStartTimeTo=${marketStartTimeTo}` : ''
+                }`;
 
             const fetchMarkets = async (applyTurnInPlayEnabled: boolean) => {
                 const url = `${baseUrl}?applyTurnInPlayEnabled=${applyTurnInPlayEnabled}`;
@@ -66,11 +81,6 @@ export class BetfairMarketService {
                 markets = await fetchMarkets(true);
             }
 
-            // const interval = process.env.BF_BM_START_HOUR_THRESHOLD
-            //     ? Number(process.env.BF_BM_START_HOUR_THRESHOLD)
-            //     : 24;
-
-            // markets = filterMarketsWithinHoursUTC(markets,interval || 24);
 
             return markets.map(market => {
                 const marketData = MarketData.mapToMarketData(market);
