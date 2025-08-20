@@ -56,15 +56,15 @@ export class BetfairMarketService {
 
             if (startHourThreshold !== null) {
                 const now = new Date();
-                now.setUTCHours(now.getUTCHours() + startHourThreshold);
-                marketStartTimeTo = now.toISOString();
+                const future = new Date(now.getTime() + startHourThreshold * 60 * 60 * 1000);
+                marketStartTimeTo = future.toISOString();
             }
 
             const baseUrl = `${this.configService.get(this.bf_rest_url)}/bf/match-odds-markets/${eventTypeId}${marketStartTimeTo ? `?marketStartTimeTo=${marketStartTimeTo}` : ''
                 }`;
 
             const fetchMarkets = async (applyTurnInPlayEnabled: boolean) => {
-                const url = `${baseUrl}?applyTurnInPlayEnabled=${applyTurnInPlayEnabled}`;
+                const url = `${baseUrl}&applyTurnInPlayEnabled=${applyTurnInPlayEnabled}`;
                 const response = await this.axiosInstance.get(url, { params });
                 return response.data?.data as MarketCatalogue[] || [];
             };
@@ -80,7 +80,6 @@ export class BetfairMarketService {
             } else {
                 markets = await fetchMarkets(true);
             }
-
 
             return markets.map(market => {
                 const marketData = MarketData.mapToMarketData(market);
