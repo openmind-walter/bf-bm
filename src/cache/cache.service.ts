@@ -6,6 +6,8 @@ import { WorkerPool } from './worker-pool';
 export class CacheService implements OnModuleDestroy {
   private clients: { [name: string]: Redis } = {};
   private workerPool: WorkerPool;
+  private retryCounts: { [name: string]: number } = {};
+  private readonly MAX_RETRIES = 3;
   constructor(private configService: ConfigService) {
     this.initializeClient(
       this.configService.get<string>('dragonflyClient'),
@@ -26,16 +28,42 @@ export class CacheService implements OnModuleDestroy {
   private initializeClient(clientName: string, url: string) {
     try {
       const client = new Redis(url);
+
+      this.retryCounts[clientName] = 0;
+
       client.on('error', (err) => {
-        this.shutdownServer(
-          `Cache client ${clientName} URL:${url} encountered    message: ${err}`,
-        );
+        console.error(`❌ Cache client ${clientName} (URL: ${url}) error:`, err);
+        this.handleRetry(clientName);
       });
+
+      client.on('end', () => {
+        console.warn(`⚠️ Cache client ${clientName} connection ended.`);
+        this.handleRetry(clientName);
+      });
+
+      client.on('disconnect', () => {
+        console.warn(`⚠️ Cache client ${clientName} disconnected from server.`);
+        this.handleRetry(clientName);
+      });
+
+      client.on('connect', () => {
+        this.retryCounts[clientName] = 0;
+      });
+
       this.clients[clientName] = client;
     } catch (err) {
-      this.shutdownServer(
-        `Failed to initialize Cache client ${clientName} URL:${url}   message:  ${err}`,
+      console.error(` Failed to initialize Cache client ${clientName} (URL: ${url})`, err);
+      process.exit(1);
+    }
+  }
+
+  private handleRetry(clientName: string) {
+    this.retryCounts[clientName]++;
+    if (this.retryCounts[clientName] > this.MAX_RETRIES) {
+      console.error(
+        `🚨 Cache client ${clientName} exceeded max retries (${this.MAX_RETRIES}). Exiting...`,
       );
+      process.exit(1);
     }
   }
 
