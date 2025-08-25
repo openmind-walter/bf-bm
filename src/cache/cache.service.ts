@@ -10,8 +10,8 @@ export class CacheService implements OnModuleDestroy {
   private readonly MAX_RETRIES = 3;
   constructor(private configService: ConfigService) {
     this.initializeClient(
-      this.configService.get<string>('dragonflyClient'),
-      this.configService.get<string>('DRAGONFLY_URL'),
+      this.configService.get<string>('redisClientBE'),
+      this.configService.get<string>('REDIS_BE_URL'),
     );
     this.initializeClient(
       this.configService.get<string>('redisPubClientFE'),

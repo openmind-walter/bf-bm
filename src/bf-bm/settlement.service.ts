@@ -5,7 +5,6 @@ import axios from 'axios';
 import { BettingType, SIDE } from 'src/common/model';
 import { BetfairMarketService } from './betfair.market.service';
 import { MarketBook, MarketStatus, RunnerStatus } from './model/marketBook';
-import { chunkArray } from 'src/common/utlities';
 import { EventResult } from './model/eventResult';
 import { ConfigService } from '@nestjs/config';
 

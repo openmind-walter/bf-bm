@@ -19,7 +19,7 @@ import { CachedKeys } from 'src/common/cachedKeys';
 @Injectable()
 export class BookmakerService implements OnModuleInit, OnModuleDestroy {
     private destroy$ = new Subject<void>();
-    private dragonflyClient: string;
+    private redisBeClient: string;
     private hashKey: string;
     private redisPubClientFE: string;
     private redisSubClientFE: string;
@@ -45,7 +45,7 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                 this.logger.error(`Error in updateBFBookmakers: ${err.message}`, BookmakerService.name)
             );
         }, 3600000);
-        this.dragonflyClient = this.configService.get('dragonflyClient');
+        this.redisBeClient = this.configService.get('redisClientBE');
         this.hashKey = this.configService.get('sbHashKey');
         this.redisPubClientFE = this.configService.get('redisPubClientFE');
         this.redisSubClientFE = this.configService.get('redisSubClientFE');
@@ -136,14 +136,14 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
                         isVeiled: wl?.ENABLE_AUTO_BOOKMAKER == false ? 1 : 0
                     };
 
-                    const bm = await this.cacheService.hGet(this.dragonflyClient, this.hashKey, field);
+                    const bm = await this.cacheService.hGet(this.redisBeClient, this.hashKey, field);
                     if (!bm && bookmakerData.isVeiled == 1) return
                     else if (bm && bookmakerData.isVeiled == 1) {
                         bookmakerData = { ...bookmakerData, status: BookmakerStaus.SUSPENDED }
                     }
                     const bookmakerDataString = JSON.stringify(bookmakerData)
                     // pipeline.hset(hashKey, field, bookmakerDataString);
-                    this.cacheService.hset(this.dragonflyClient, this.hashKey, field, bookmakerDataString)
+                    this.cacheService.hset(this.redisBeClient, this.hashKey, field, bookmakerDataString)
                     this.cacheService.publish(this.redisPubClientFE, topic, bookmakerDataString).catch(err =>
                         this.logger.error(`Error publishing bookmaker data for ${topic}: ${err.message}`, BookmakerService.name)
                     );
@@ -201,12 +201,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
         try {
             const wls = await this.wlBmConfigService.getActiveWhiteLabelsId(true);
             const eventId = this.betfairMarketService.getMarketEvent(marketUpdate.id);
-            const pipeline = this.cacheService.pipeline(this.dragonflyClient);
+            const pipeline = this.cacheService.pipeline(this.redisBeClient);
 
             const bookmakerDataList = await Promise.allSettled(
                 [defulatWhitelLabel, ...wls].map(wl => {
                     const field = CachedKeys.getBookMakerHashField(eventId, `${wl.ID}-${this.serviceId}`, "0");
-                    return this.cacheService.hGet(this.dragonflyClient, this.hashKey, field)
+                    return this.cacheService.hGet(this.redisBeClient, this.hashKey, field)
                         .then(data => ({ wl: wl.ID, field, data }))
                 })
             );
@@ -325,12 +325,12 @@ export class BookmakerService implements OnModuleInit, OnModuleDestroy {
 
             await Promise.all(activeEventIds.map(async (eventId) => {
                 try {
-                    const pipeline = this.cacheService.pipeline(this.dragonflyClient);
+                    const pipeline = this.cacheService.pipeline(this.redisBeClient);
 
                     const bookmakerDataList = await Promise.all(
                         targetWhiteLabels.map(async (wl) => {
                             const field = CachedKeys.getBookMakerHashField(eventId, `${wl}-${this.serviceId}`, "0");
-                            const data = await this.cacheService.hGet(this.dragonflyClient, this.hashKey, field);
+                            const data = await this.cacheService.hGet(this.redisBeClient, this.hashKey, field);
                             return { wl, field, data };
                         })
                     );
